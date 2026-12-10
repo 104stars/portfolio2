@@ -1,4 +1,4 @@
-import "./style.css";
+// style.css se enlaza desde index.html (bloquea el render y evita el flash sin estilos).
 import * as THREE from "three/webgpu";
 import { MusicPlayer, loadTracks } from "./audio/music.js";
 import { Sfx } from "./audio/sfx.js";
@@ -6,6 +6,7 @@ import { profile, projects, skills } from "./content/portfolio.js";
 import { Input } from "./input/input.js";
 import { ButtonRig } from "./scene/buttons.js";
 import { loadPSP } from "./scene/psp.js";
+import { COLORWAYS } from "./scene/colorway.js";
 import { ModelRig } from "./scene/rig.js";
 import { Stage } from "./scene/stage.js";
 import { LCD_RES, createScreenMaterial } from "./screen/screenMaterial.js";
@@ -53,6 +54,7 @@ async function main() {
     music,
     settings: {
       themeLabel: () => THEMES[settings.theme].name,
+      colorwayLabel: () => COLORWAYS[settings.colorway],
       soundLabel: () => (settings.muted ? "Desactivado" : `Activado · volumen ${settings.volume}`),
       brightnessLabel: () => `Nivel ${settings.brightness} de ${BRIGHTNESS.length}`,
       fxLabel: () => (settings.fx ? "Activados" : "Desactivados"),
@@ -82,7 +84,11 @@ async function main() {
   screen.uniforms.brightness.value = BRIGHTNESS[settings.brightness - 1];
 
   // ---------------------------------------------------------------- modelo
-  const psp = await loadPSP("/models/psp.glb", { renderer, onProgress: (p) => setProgress(p * 0.9) });
+  const psp = await loadPSP("/models/psp.glb", {
+    renderer,
+    onProgress: (p) => setProgress(p * 0.9),
+    colorway: { index: settings.colorway, reducedMotion, tint: stage.themeColor },
+  });
   psp.screen.material = screen.material;
   const rig = new ModelRig(stage, psp.root, { screenCenter: psp.screenCenter, reducedMotion });
   const buttons = new ButtonRig(psp.buttons, onAction, {
@@ -137,7 +143,9 @@ async function main() {
 
     input.update();
     buttons.update(dt);
+    psp.colorway.update(dt);
     rig.update(dt);
+    psp.colorway.sync(); // después de mover la consola
     music.update(dt);
 
     // Uniforms de la pantalla
@@ -218,7 +226,9 @@ async function main() {
         sfx.play(payload);
         break;
       case "setting":
-        ({ theme: cycleTheme, sound: toggleMute, brightness: cycleBrightness, fx: toggleFx })[payload]?.();
+        ({ theme: cycleTheme, colorway: toggleColorway, sound: toggleMute, brightness: cycleBrightness, fx: toggleFx })[
+          payload
+        ]?.();
         break;
       case "open":
         window.open(payload, "_blank", "noopener");
@@ -251,6 +261,16 @@ async function main() {
     settings.save();
     setThemeTargets();
     xmb.showOverlay("palette", `Color: ${THEMES[settings.theme].name}`);
+  }
+
+  function toggleColorway() {
+    const { colorway } = psp;
+    const fresh = !colorway.animating;
+    colorway.toggle();
+    settings.colorway = colorway.index;
+    settings.save();
+    if (fresh) flash = Math.max(flash, 0.32); // la pantalla "suelta" la pintura
+    xmb.showOverlay("shell", `Consola: ${colorway.name}`);
   }
 
   function changeVolume(d) {

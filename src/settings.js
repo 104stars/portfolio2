@@ -13,7 +13,7 @@ export const THEMES = [
 export const BRIGHTNESS = [0.5, 0.68, 0.84, 1.0];
 
 const KEY = "psp-portfolio:settings";
-const DEFAULTS = { theme: 0, volume: 6, muted: false, brightness: 4, fx: true };
+const DEFAULTS = { theme: 0, volume: 6, muted: false, brightness: 4, fx: true, colorway: 0 };
 
 export class Settings {
   constructor() {
@@ -25,12 +25,13 @@ export class Settings {
     }
     Object.assign(this, DEFAULTS, saved);
     this.theme %= THEMES.length;
+    this.colorway = this.colorway === 1 ? 1 : 0; // 0 = negro, 1 = blanco (src/scene/colorway.js)
   }
 
   save() {
-    const { theme, volume, muted, brightness, fx } = this;
+    const { theme, volume, muted, brightness, fx, colorway } = this;
     try {
-      localStorage.setItem(KEY, JSON.stringify({ theme, volume, muted, brightness, fx }));
+      localStorage.setItem(KEY, JSON.stringify({ theme, volume, muted, brightness, fx, colorway }));
     } catch {
       /* modo privado: no pasa nada */
     }

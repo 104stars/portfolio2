@@ -1,5 +1,5 @@
 // Optimiza el GLB preparado por Blender para servirlo en la web.
-//   node tools/optimize-model.mjs [in.glb] [out.glb] [--size 2048]
+//   node tools/optimize-model.mjs [in.glb] [out.glb] [--size 2048] [--white psp_white_prepared.glb]
 //
 // - Geometria: dedup + prune + Meshopt (EXT_meshopt_compression + KHR_mesh_quantization).
 // - Texturas: WebP redimensionadas (por defecto 2048). Mapa de normales casi sin perdida.
@@ -16,13 +16,17 @@
 //   PSP_Screen como metallicRoughnessTexture (texCoord 1 + KHR_texture_transform, metallicFactor 0)
 //   y la AO del cuerpo como occlusionTexture (texCoord 1). La app (src/scene/psp.js) los pasa al
 //   material TSL de la pantalla.
+// - Variante blanca (tools/blender/make_white.py): su geometría es idéntica, así que no se duplica.
+//   Solo se toma su atlas de color y se añade como material PSP_Body_White (misma AO, rugosidad y
+//   normales que PSP_Body) declarado con KHR_materials_variants: "Negro" (por defecto) / "Blanco".
+//   La app carga las dos texturas al inicio y las mezcla en el shader (src/scene/psp.js).
 // Los nombres de nodos (Body, Screen, DPad_*, Btn_*) se conservan: la app depende de ellos.
 import { NodeIO } from "@gltf-transform/core";
-import { ALL_EXTENSIONS, EXTTextureWebP, KHRTextureTransform } from "@gltf-transform/extensions";
+import { ALL_EXTENSIONS, EXTTextureWebP, KHRMaterialsVariants, KHRTextureTransform } from "@gltf-transform/extensions";
 import { dedup, meshopt, prune } from "@gltf-transform/functions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import sharp from "sharp";
-import { mkdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
@@ -34,6 +38,7 @@ const positional = args.filter((a, i) => !a.startsWith("--") && !args[i - 1]?.st
 const src = path.resolve(positional[0] ?? "assets/build/psp_prepared.glb");
 const out = path.resolve(positional[1] ?? "public/models/psp.glb");
 const size = Number(flag("--size", 2048));
+const whiteSrc = path.resolve(flag("--white", "assets/build/psp_white_prepared.glb"));
 
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
@@ -172,6 +177,37 @@ if (bodyMat && ormTex) {
   } else {
     console.warn("AVISO: Screen sin TEXCOORD_1 (UV del atlas): el vidrio no tendra huellas. Ejecuta model:prepare.");
   }
+}
+
+// --- Variante blanca ----------------------------------------------------------------------------
+if (bodyMat && existsSync(whiteSrc)) {
+  const whiteDoc = await io.read(whiteSrc);
+  const whiteImage = whiteDoc
+    .getRoot()
+    .listMaterials()
+    .find((m) => m.getName() === "PSP_Body_White")
+    ?.getBaseColorTexture()
+    ?.getImage();
+  if (!whiteImage) throw new Error(`${whiteSrc} no tiene el material PSP_Body_White con textura`);
+  const { data, info } = await decode(whiteImage);
+  const r = await resizeRaw(data, info.width, info.height, info.channels, size);
+  const whiteTex = newTexture("PSP_Body_White", await webpLossy(fromRaw(r.data, r.info.width, r.info.height, r.info.channels), 90));
+  // clone() conserva las referencias a la AO, la rugosidad y las normales ya procesadas arriba.
+  const whiteMat = bodyMat.clone().setName("PSP_Body_White").setBaseColorTexture(whiteTex);
+
+  const variants = doc.createExtension(KHRMaterialsVariants);
+  const black = variants.createMapping().addVariant(variants.createVariant("Negro")).setMaterial(bodyMat);
+  const white = variants.createMapping().addVariant(variants.createVariant("Blanco")).setMaterial(whiteMat);
+  let prims = 0;
+  for (const mesh of root.listMeshes())
+    for (const prim of mesh.listPrimitives()) {
+      if (prim.getMaterial() !== bodyMat) continue;
+      prim.setExtension("KHR_materials_variants", variants.createMappingList().addMapping(black).addMapping(white));
+      prims++;
+    }
+  report.push(`Variante blanca: atlas de ${path.basename(whiteSrc)}, ${prims} primitivas con KHR_materials_variants`);
+} else if (bodyMat) {
+  console.warn(`AVISO: no existe ${whiteSrc}: el GLB saldrá sin variante blanca (npm run model:white).`);
 }
 
 // Resto de texturas (base color, normales): una a una con sharp directo. (textureCompress de

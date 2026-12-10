@@ -23,11 +23,29 @@ const ITEM_SP = 36;
 const BOOT_TIME = 2.7;
 const START_CATEGORY = 1;
 
+// Reproductor con el layout de PSPMAN: portada grande a la izquierda; título, artista, álbum,
+// velocidad y progreso a la derecha; controles redondos abajo. Medidas en unidades lógicas.
+const PLAYER = {
+  cover: { x: 11, y: 40, size: 180 },
+  col: 208, // columna de texto
+  right: 465, // fin de la barra de progreso
+  heart: { x: 453.5, y: 57 },
+  rows: { title: 56, artist: 89.5, album: 115.5, rate: 141, time: 164, format: 242 },
+  barY: 180.5,
+  ctrlY: 224,
+  ctrl: { repeat: 217, prev: 268.5, play: 336, next: 403.5, order: 455 },
+};
+// Velo del fondo del reproductor (opacidad arriba a la izquierda → centro → abajo): deja ver el
+// color del tema (con el reproductor abierto, el degradado de la portada) sin restar legibilidad.
+const PLAYER_VEIL = [0.66, 0.76, 0.86];
+
 const TAU = Math.PI * 2;
+const pad2 = (n) => String(n).padStart(2, "0");
 const fmtTime = (sec) => {
   const s = Math.max(0, Math.floor(sec));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
 };
+const fmtRate = (r) => `${Number.isInteger(r) ? r.toFixed(1) : r}×`;
 
 /** Color hex -> {h (grados), s, l (0..1)}. */
 function hexToHsl(hex) {
@@ -69,6 +87,20 @@ export class XMB {
     if (music) music.onEvent = (type, track) => this.#onMusic(type, track);
     this.musicT = 0;
     this.hueCache = null;
+    /** Canciones marcadas con el corazón del reproductor (solo durante la visita). */
+    this.liked = new Set();
+    /** Nivel de batería real (0..1) si el navegador lo expone; si no, se muestra llena. */
+    this.battery = null;
+    navigator.getBattery?.()
+      .then((b) => {
+        const read = () => {
+          this.battery = b.level;
+          this.dirty = true;
+        };
+        read();
+        b.addEventListener("levelchange", read);
+      })
+      .catch(() => {});
 
     this.images = new Map();
     this.categories = this.#buildCategories();
@@ -101,6 +133,7 @@ export class XMB {
         icon: "gear",
         items: [
           { label: "Color del tema", icon: "palette", kind: "setting", action: "theme", value: () => this.settings.themeLabel() },
+          { label: "Color de la consola", icon: "shell", kind: "setting", action: "colorway", value: () => this.settings.colorwayLabel() },
           { label: "Sonido", icon: "speaker", kind: "setting", action: "sound", value: () => this.settings.soundLabel() },
           { label: "Brillo de pantalla", icon: "sun", kind: "setting", action: "brightness", value: () => this.settings.brightnessLabel() },
           { label: "Efectos de luz", icon: "sparkle", kind: "setting", action: "fx", value: () => this.settings.fxLabel() },
@@ -377,6 +410,22 @@ export class XMB {
           this.emit("announce", { off: "Repetir desactivado", all: "Repetir la lista", one: "Repetir la canción" }[mode]);
         }
         break;
+      case "rate":
+        if (this.music) {
+          const r = this.music.cycleRate();
+          this.emit("sfx", "toggle");
+          this.emit("announce", `Velocidad ${fmtRate(r)}`);
+        }
+        break;
+      case "like": {
+        const { item } = this.current;
+        const on = !this.liked.has(item.track);
+        if (on) this.liked.add(item.track);
+        else this.liked.delete(item.track);
+        this.emit("sfx", "toggle");
+        this.emit("announce", on ? `${item.label}: favorita` : `${item.label}: quitada de favoritas`);
+        break;
+      }
     }
     this.dirty = true;
     return true;
@@ -418,10 +467,10 @@ export class XMB {
   #announce(text) {
     const { cat, item } = this.current;
     if (!text) {
-      text =
-        this.mode === "detail"
-          ? `${item.label}. ${item.data?.description ?? item.sub ?? ""}`
-          : `${cat.label}: ${item.label}${item.kind === "setting" ? `, ${item.value()}` : ""}`;
+      if (this.mode !== "detail") text = `${cat.label}: ${item.label}${item.kind === "setting" ? `, ${item.value()}` : ""}`;
+      // El reproductor no dibuja la nota de la canción: se lee aquí.
+      else if (item.detail === "track") text = `${item.label}, de ${item.sub}. ${item.data.note}`.trim();
+      else text = `${item.label}. ${item.data?.description ?? item.sub ?? ""}`;
     }
     this.emit("announce", text);
   }
@@ -595,10 +644,12 @@ export class XMB {
   #drawStatus() {
     const a = easeOutCubic(clamp(this.introT / 0.6));
     if (a <= 0) return;
+    const level = this.battery ?? 1;
+    // Misma barra superior en el menú y en el reproductor: fecha, hora y pila de 3 barras.
     this.#shadow(true);
     this.#text(this.clock, W - 34, 16, 10, 650, a, "right");
     this.ctx.fillStyle = "#ffffff";
-    drawBattery(this.ctx, W - 28, 16, 3);
+    drawBattery(this.ctx, W - 28, 16, Math.max(1, Math.ceil(level * 3)));
     this.#shadow(false);
 
     const m = this.music;
@@ -777,15 +828,17 @@ export class XMB {
     if (player) {
       // Reproductor: aplicación a pantalla completa con su propio fondo y título.
       this.#playerBackground(item, a);
-      this.#icon("note", 22 + ox, 15, 11, a * 0.9);
+      // Cabecera en mayúsculas arriba a la izquierda (tocarla vuelve al menú).
+      const head = "MÚSICA";
       this.#shadow(true);
-      this.#text("Música", 31 + ox, 15.5, 9.5, 700, a * 0.88);
+      this.#text(head, PLAYER.cover.x + ox, 16, 12.5, 500, a * 0.86);
       if (details.length > 1) {
-        ctx.font = font(9.5, 700);
-        const lw = ctx.measureText("Música").width;
-        this.#text(`${details.indexOf(item) + 1}/${details.length}`, 31 + ox + lw + 7, 15.5, 9, 650, a * 0.45);
+        ctx.font = font(12.5, 500);
+        const lw = ctx.measureText(head).width;
+        this.#text(`${details.indexOf(item) + 1}/${details.length}`, PLAYER.cover.x + ox + lw + 6, 16, 12.5, 500, a * 0.5);
       }
       this.#shadow(false);
+      if (a > 0.9) this.hits.push({ x: 0, y: 0, w: 110, h: 30, action: { type: "back" } });
     } else {
       // Encabezado: categoría + título
       this.#icon(cat.icon, 27 + ox, 22, 15, a * 0.9);
@@ -813,12 +866,13 @@ export class XMB {
     draw?.();
     ctx.restore();
 
-    // Pistas de botones
-    const hints = [["circle", "Volver", { type: "back" }]];
-    if (details.length > 1) hints.push(["lr", player ? "Pista" : "Anterior / Siguiente", null]);
-    if (player) hints.push(["cross", this.music?.active ? "Pausa" : "Reproducir", { type: "toggle" }]);
-    if (item.url) hints.push(["cross", item.detail === "project" ? "Ver código" : "Abrir enlace", { type: "open" }]);
-    this.#hints(hints, a);
+    // Pistas de botones (el reproductor ocupa la pantalla entera, sin pistas: como PSPMAN).
+    if (!player) {
+      const hints = [["circle", "Volver", { type: "back" }]];
+      if (details.length > 1) hints.push(["lr", "Anterior / Siguiente", null]);
+      if (item.url) hints.push(["cross", item.detail === "project" ? "Ver código" : "Abrir enlace", { type: "open" }]);
+      this.#hints(hints, a);
+    }
 
     if (details.length > 1 && a > 0.9 && !player) {
       this.hits.push({ x: 0, y: 60, w: 22, h: 170, action: { type: "prev" } });
@@ -1040,32 +1094,68 @@ export class XMB {
     });
   }
 
-  /** Fondo del reproductor: carbón oscuro, halo del color de la canción y espectro muy tenue. */
+  /**
+   * Fondo del reproductor: velo gris carbón con luz arriba a la izquierda, como el panel de PSPMAN,
+   * pero translúcido: debajo se ve el fondo del tema con sus ondas (el shader de la pantalla compone
+   * el canvas encima). Más opaco abajo, donde están los controles. Encima, un halo suave del color
+   * de la portada y el espectro tenue.
+   */
   #playerBackground(item, a) {
     const { ctx } = this;
     const acc = this.#trackHue(item);
     ctx.save();
     ctx.globalAlpha = a;
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, "#1d1e23");
-    g.addColorStop(1, "#0c0d10");
+    const g = ctx.createLinearGradient(0, 0, W * 0.42, H * 1.05);
+    g.addColorStop(0, `rgba(40, 42, 47, ${PLAYER_VEIL[0]})`);
+    g.addColorStop(0.5, `rgba(24, 25, 29, ${PLAYER_VEIL[1]})`);
+    g.addColorStop(1, `rgba(10, 11, 13, ${PLAYER_VEIL[2]})`);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
-    const glow = ctx.createRadialGradient(92, 104, 8, 92, 104, 260);
-    glow.addColorStop(0, hsla(acc, 0.2));
+    const { cover: C } = PLAYER;
+    const glow = ctx.createRadialGradient(C.x + C.size / 2, C.y + C.size / 2, 20, C.x + C.size / 2, C.y + C.size / 2, 250);
+    glow.addColorStop(0, hsla(acc, 0.1));
     glow.addColorStop(1, hsla(acc, 0));
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
     const m = this.music;
     if (m && m.index === item.track) {
+      // Barras que se desvanecen hacia abajo, con un canto más claro arriba. Tono algo más claro
+      // que el acento: sobre el fondo del tema (del mismo color) no se funden.
+      const tone = { h: acc.h, s: acc.s * 0.75, l: 0.72 };
       const step = W / BARS;
-      ctx.fillStyle = hsla(acc, 0.09);
       for (let i = 0; i < BARS; i++) {
-        const h = m.levels[i] * 56;
-        if (h > 0.5) ctx.fillRect(i * step + 1, H - h, step - 2, h);
+        const h = m.levels[i] * 42;
+        if (h <= 0.5) continue;
+        const bx = i * step + 1;
+        const g = ctx.createLinearGradient(0, H - h, 0, H);
+        g.addColorStop(0, hsla(tone, 0.1));
+        g.addColorStop(1, hsla(tone, 0.03));
+        ctx.fillStyle = g;
+        ctx.fillRect(bx, H - h, step - 2, h);
+        ctx.fillStyle = hsla(tone, 0.19);
+        ctx.fillRect(bx, H - h, step - 2, Math.min(1, h));
       }
     }
     ctx.restore();
+  }
+
+  /** Texto que cabe en `maxW`: primero reduce el tamaño hasta `minSize`, luego recorta con "…". */
+  #fitSize(str, maxW, size, minSize, weight) {
+    const { ctx } = this;
+    let s = size;
+    ctx.font = font(s, weight);
+    while (s > minSize && ctx.measureText(str).width > maxW) {
+      s = Math.max(minSize, s - 0.5);
+      ctx.font = font(s, weight);
+    }
+    return { text: this.#fit(str, maxW, s, weight), size: s };
+  }
+
+  /** Formato del audio bajo la portada ("MP3 44.1kHz / VBR" en los recortes de music-clips). */
+  #audioFormat(t) {
+    const ext = (t.audio.match(/\.([a-z0-9]{2,4})(?:[?#].*)?$/i)?.[1] ?? "audio").toUpperCase();
+    // tools/music-clips.mjs codifica a 44,1 kHz estéreo con LAME VBR (-q:a 2).
+    return t.audio.includes("/music/clips/") ? `${ext} 44.1kHz / VBR` : ext;
   }
 
   #detailTrack(item, a) {
@@ -1073,92 +1163,101 @@ export class XMB {
     const m = this.music;
     const t = item.data;
     const mine = !!m && m.index === item.track;
-    const status = mine ? m.status : "idle";
-    const acc = this.#trackHue(item);
-    const accent = hsla(acc);
-
-    // Portada + formato
-    const S = 148;
-    const X0 = 18;
-    const Y0 = 30;
-    this.#cover(item.image, X0, Y0, S, a);
-    if (a > 0.9) this.hits.push({ x: X0, y: Y0, w: S, h: S, action: { type: "toggle" } });
-    const ext = (t.audio.match(/\.([a-z0-9]{2,4})(?:[?#].*)?$/i)?.[1] ?? "audio").toUpperCase();
-    // Solo en desarrollo: por qué no se pudo recortar la canción desde su start.
-    const clipError = import.meta.env.DEV && t.clipError;
-    const info =
-      {
-        error: "No se encontró el audio",
-        blocked: "Pulsa ✕ para reproducir",
-        loading: "Cargando…",
-      }[status] ?? (clipError || `${ext} · Vista previa`);
-    this.#shadow(true);
-    this.#text(this.#fit(info, S, 8.5, 650), X0, Y0 + S + 15, 8.5, 650, a * (status === "error" ? 0.95 : 0.55));
-    this.#shadow(false);
-
-    // Título, artista, álbum y nota
-    const x = 184;
-    const right = W - 20;
+    const { cover: C, col: x, right, heart, rows: Y, ctrl, barY, ctrlY: cy } = PLAYER;
     const w = right - x;
-    this.#shadow(true);
-    this.#text(this.#fit(t.title, w - 24, 17, 750), x, 50, 17, 750, a);
-    this.#text(this.#fit(t.artist, w, 12, 650), x, 74, 12, 650, a * 0.92);
-    const meta = [t.album, t.year].filter(Boolean).join(" · ");
-    if (meta) this.#text(this.#fit(meta, w, 10.5, 600), x, 94, 10.5, 600, a * 0.5);
-    this.#shadow(false);
-    // Favorita: toda la lista son canciones que me gustan.
-    ctx.save();
-    ctx.translate(right - 6, 49);
-    ctx.globalAlpha = a;
-    ctx.fillStyle = accent;
-    icons.star(ctx, 13);
-    ctx.restore();
-    if (t.note) this.#lines(t.note, x, meta ? 117 : 99, w, 9.5, 12.5, 2, a * 0.6);
+    const live = a > 0.9;
+    const acc = this.#trackHue(item); // color principal de la portada, ajustado para fondo oscuro
 
-    // Tiempo + barra de progreso (clic para saltar)
+    // Portada (tocarla pausa / reanuda) + formato del audio centrado debajo
+    this.#cover(item.image, C.x, C.y, C.size, a);
+    if (live) this.hits.push({ x: C.x, y: C.y, w: C.size, h: C.size, action: { type: "toggle" } });
+    this.#shadow(true);
+    this.#text(this.#audioFormat(t), C.x + C.size / 2, Y.format, 12, 500, a * 0.8, "center");
+
+    // Título, artista y álbum tal como se escriben (respeta minúsculas como "blackbirds"),
+    // de más a menos destacado
+    const title = this.#fitSize(t.title, heart.x - 14 - x, 24, 16, 450);
+    this.#text(title.text, x, Y.title, title.size, 450, a);
+    const artist = this.#fitSize(t.artist, w, 16.5, 12, 500);
+    this.#text(artist.text, x, Y.artist, artist.size, 500, a * 0.78);
+    const meta = [t.album, t.year].filter(Boolean).join(" · ");
+    if (meta) {
+      const album = this.#fitSize(meta, w, 14.5, 11, 500);
+      this.#text(album.text, x, Y.album, album.size, 500, a * 0.56);
+    }
+
+    // Velocidad de reproducción (tocarla la cambia)
+    const rate = fmtRate(m?.rate ?? 1);
+    this.#text(rate, x, Y.rate, 11, 550, a * 0.75);
+    if (live) {
+      ctx.font = font(11, 550);
+      this.hits.push({ x: x - 6, y: Y.rate - 10.5, w: ctx.measureText(rate).width + 14, h: 21, action: { type: "rate" } });
+    }
+
+    // Tiempo transcurrido / duración sobre la barra
     const len = mine ? m.length : t.duration;
     const el = mine ? m.elapsed : 0;
     const p = len ? clamp(el / len) : 0;
-    this.#shadow(true);
-    this.#text(fmtTime(el), x, 163, 9, 650, a * 0.8);
-    this.#text(fmtTime(Math.round(len)), right, 163, 9, 650, a * 0.8, "right"); // 29,99 s → 0:30
+    this.#text(fmtTime(el), x, Y.time, 11, 550, a * 0.86);
+    this.#text(fmtTime(Math.round(len)), right, Y.time, 11, 550, a * 0.86, "right"); // 29,99 s → 00:30
     this.#shadow(false);
-    const by = 177;
+
+    // Barra de progreso fina con punto blanco (clic para saltar)
     ctx.save();
-    ctx.globalAlpha = a * 0.2;
     ctx.fillStyle = "#ffffff";
+    ctx.globalAlpha = a * 0.35;
     ctx.beginPath();
-    ctx.roundRect(x, by - 1.3, w, 2.6, 1.3);
+    ctx.roundRect(x, barY - 1.1, w, 2.2, 1.1);
+    ctx.fill();
+    ctx.globalAlpha = a * 0.85;
+    ctx.beginPath();
+    ctx.roundRect(x, barY - 1.1, Math.max(2.2, w * p), 2.2, 1.1);
     ctx.fill();
     ctx.globalAlpha = a;
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.roundRect(x, by - 1.3, Math.max(2.6, w * p), 2.6, 1.3);
-    ctx.fill();
     this.#shadow(true);
-    ctx.fillStyle = "#ffffff";
     ctx.beginPath();
-    ctx.arc(x + w * p, by, 3.8, 0, TAU);
+    ctx.arc(x + w * p, barY, 3.6, 0, TAU);
     ctx.fill();
     ctx.restore();
-    if (a > 0.9) this.hits.push({ x, y: by - 9, w, h: 18, action: { type: "seek", x, w } });
+    if (live) this.hits.push({ x, y: barY - 9, w, h: 18, action: { type: "seek", x, w } });
 
-    // Controles: aleatorio · anterior · reproducir/pausa · siguiente · repetir
-    const cy = 218;
-    const cx = x + w / 2;
+    // Corazón (contorno; relleno naranja si se marca)
+    const liked = this.liked.has(item.track);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(heart.x, heart.y);
+    ctx.scale(0.86, 1);
+    ctx.beginPath();
+    heartPath(ctx, 0, 0, 8.4);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = a;
+    if (liked) {
+      ctx.fillStyle = hsla(acc);
+      ctx.fill();
+    }
+    ctx.lineWidth = 1.4;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = liked ? hsla(acc) : "#ffffff";
+    ctx.stroke();
+    ctx.restore();
+    if (live) this.hits.push({ x: heart.x - 13, y: heart.y - 13, w: 26, h: 26, action: { type: "like" } });
+
+    // Controles: repetir · anterior · reproducir/pausa · siguiente · orden (seguido / aleatorio)
     const playing = mine && m.active;
-    this.#toggleIcon("shuffle", cx - 96, cy, a, m?.shuffle ? accent : null);
-    this.#roundButton("prev", cx - 48, cy, 13, a, null);
-    this.#roundButton(playing ? "pause" : "play", cx, cy, 16.5, a, accent);
-    this.#roundButton("next", cx + 48, cy, 13, a, null);
-    this.#toggleIcon(m?.repeat === "one" ? "repeat1" : "repeat", cx + 96, cy, a, m && m.repeat !== "off" ? accent : null);
-    if (a > 0.9) {
-      const hit = (dx, r, type) => this.hits.push({ x: cx + dx - r, y: cy - r, w: r * 2, h: r * 2, action: { type } });
-      hit(-96, 14, "shuffle");
-      hit(-48, 16, "prevTrack");
-      hit(0, 19, "toggle");
-      hit(48, 16, "nextTrack");
-      hit(96, 14, "repeat");
+    const repeat = m?.repeat ?? "off";
+    this.#playerIcon(repeat === "one" ? "repeat1" : "repeat", ctrl.repeat, cy, a * (repeat === "off" ? 0.45 : 1));
+    this.#roundButton("prev", ctrl.prev, cy, 21.5, a, null);
+    this.#roundButton(playing ? "pause" : "play", ctrl.play, cy, 27.5, a, acc);
+    this.#roundButton("next", ctrl.next, cy, 21.5, a, null);
+    this.#playerIcon(m?.shuffle ? "shuffle" : "order", ctrl.order, cy, a);
+    if (live) {
+      const hit = (cx, r, type) => this.hits.push({ x: cx - r, y: cy - r, w: r * 2, h: r * 2, action: { type } });
+      hit(ctrl.repeat, 16, "repeat");
+      hit(ctrl.prev, 22, "prevTrack");
+      hit(ctrl.play, 28, "toggle");
+      hit(ctrl.next, 22, "nextTrack");
+      hit(ctrl.order, 16, "shuffle");
     }
   }
 
@@ -1166,12 +1265,12 @@ export class XMB {
     const { ctx, k } = this;
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
-    ctx.shadowBlur = 12 * k;
-    ctx.shadowOffsetY = 4 * k;
+    ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+    ctx.shadowBlur = 8 * k;
+    ctx.shadowOffsetY = 2 * k;
     ctx.fillStyle = "#2a2b31";
     ctx.beginPath();
-    ctx.roundRect(x, y, size, size, 4);
+    ctx.roundRect(x, y, size, size, 1.5);
     ctx.fill();
     this.#shadow(false);
     if (entry?.ready) {
@@ -1188,86 +1287,126 @@ export class XMB {
     ctx.restore();
   }
 
-  #roundButton(kind, x, y, r, a, ring) {
+  /** Botón redondo con aro: gris fino (anterior / siguiente) o del color `acc` (reproducir). */
+  #roundButton(kind, x, y, r, a, acc) {
     const { ctx } = this;
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.fillStyle = ring ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.06)";
     ctx.beginPath();
     ctx.arc(x, y, r, 0, TAU);
-    ctx.fill();
-    ctx.lineWidth = ring ? 1.8 : 0.9;
-    ctx.strokeStyle = ring ?? "rgba(255,255,255,0.3)";
+    if (acc) {
+      ctx.fillStyle = hsla(acc, 0.12);
+      ctx.fill();
+    }
+    ctx.lineWidth = acc ? 1.6 : 1.1;
+    ctx.strokeStyle = acc ? hsla(acc) : "rgba(255, 255, 255, 0.45)";
     ctx.stroke();
-    this.#glyph(kind, x + (kind === "play" ? r * 0.06 : 0), y, r * 0.4, "#ffffff");
+    const s = kind === "play" || kind === "pause" ? r * 0.24 : r * 0.43;
+    this.#glyph(kind, x + (kind === "play" ? s * 0.18 : 0), y, s, "#ffffff");
     ctx.restore();
   }
 
-  #toggleIcon(kind, x, y, a, color) {
+  /** Icono de línea suelto (repetir / orden) a los lados de los botones. */
+  #playerIcon(kind, x, y, a) {
     const { ctx } = this;
     ctx.save();
-    ctx.globalAlpha = a * (color ? 1 : 0.5);
-    this.#glyph(kind, x, y, 6, color ?? "#ffffff");
+    ctx.globalAlpha = a;
+    this.#glyph(kind, x, y, 9, "#ffffff", 1.9);
     ctx.restore();
   }
 
   /** Iconos del reproductor (centrados en x, y; `s` = medio tamaño). */
-  #glyph(kind, x, y, s, color) {
+  #glyph(kind, x, y, s, color, lineWidth = 1.3) {
     const { ctx } = this;
     ctx.save();
     ctx.fillStyle = color;
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.3;
+    ctx.lineWidth = lineWidth;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.beginPath();
     if (kind === "play") {
-      ctx.moveTo(x - s * 0.7, y - s);
+      ctx.moveTo(x - s * 0.8, y - s);
       ctx.lineTo(x + s, y);
-      ctx.lineTo(x - s * 0.7, y + s);
+      ctx.lineTo(x - s * 0.8, y + s);
       ctx.closePath();
       ctx.fill();
     } else if (kind === "pause") {
-      ctx.roundRect(x - s * 0.85, y - s, s * 0.6, s * 2, s * 0.15);
-      ctx.roundRect(x + s * 0.25, y - s, s * 0.6, s * 2, s * 0.15);
+      ctx.roundRect(x - s * 0.8, y - s, s * 0.55, s * 2, s * 0.12);
+      ctx.roundRect(x + s * 0.25, y - s, s * 0.55, s * 2, s * 0.12);
       ctx.fill();
     } else if (kind === "prev" || kind === "next") {
-      const d = kind === "next" ? -1 : 1;
-      ctx.rect(x - d * s - (d < 0 ? s * 0.32 : 0), y - s * 0.85, s * 0.32, s * 1.7);
-      ctx.moveTo(x + d * s * 0.95, y - s * 0.85);
-      ctx.lineTo(x - d * s * 0.5, y);
-      ctx.lineTo(x + d * s * 0.95, y + s * 0.85);
-      ctx.closePath();
+      // Barra + dos triángulos (|◀◀ y ▶▶|); `s` = medio ancho.
+      const d = kind === "next" ? -1 : 1; // 1: apuntan a la izquierda
+      const h = s * 0.5;
+      const bar = s * 0.22;
+      const edge = x - d * s; // lado de la barra
+      ctx.rect(d > 0 ? edge : edge - bar, y - h, bar, h * 2);
+      const tri = (tip, base) => {
+        ctx.moveTo(tip, y);
+        ctx.lineTo(base, y - h);
+        ctx.lineTo(base, y + h);
+        ctx.closePath();
+      };
+      const t1 = edge + d * (bar + s * 0.04);
+      const tw = (s * 2 - bar - s * 0.04) / 2;
+      tri(t1, t1 + d * tw);
+      tri(t1 + d * tw, t1 + d * tw * 2);
       ctx.fill();
     } else if (kind === "shuffle") {
-      const w = s * 1.15;
+      const w = s * 1.1;
       const h = s * 0.55;
       ctx.moveTo(x - w, y - h);
       ctx.bezierCurveTo(x - w * 0.15, y - h, x + w * 0.05, y + h, x + w, y + h);
       ctx.moveTo(x - w, y + h);
       ctx.bezierCurveTo(x - w * 0.15, y + h, x + w * 0.05, y - h, x + w, y - h);
       for (const yy of [y - h, y + h]) {
-        ctx.moveTo(x + w - s * 0.42, yy - s * 0.36);
+        ctx.moveTo(x + w - s * 0.38, yy - s * 0.34);
         ctx.lineTo(x + w, yy);
-        ctx.lineTo(x + w - s * 0.42, yy + s * 0.36);
+        ctx.lineTo(x + w - s * 0.38, yy + s * 0.34);
       }
       ctx.stroke();
     } else if (kind === "repeat" || kind === "repeat1") {
+      // Dos ganchos en S (como PSPMAN): arriba vuelve por la izquierda y sale con flecha a la
+      // derecha; abajo vuelve por la derecha y acaba plano a la izquierda.
       const w = s * 1.1;
-      const h = s * 0.68;
-      ctx.roundRect(x - w, y - h, w * 2, h * 2, h * 0.9);
-      ctx.moveTo(x + s * 0.02, y - h - s * 0.38);
-      ctx.lineTo(x + s * 0.42, y - h);
-      ctx.lineTo(x + s * 0.02, y - h + s * 0.38);
-      ctx.moveTo(x - s * 0.02, y + h - s * 0.38);
-      ctx.lineTo(x - s * 0.42, y + h);
-      ctx.lineTo(x - s * 0.02, y + h + s * 0.38);
+      const h = s * 0.7;
+      const R = h * 0.6; // radio de cada gancho
+      const tail = w * 0.25;
+      const head = s * 0.4;
+      const up = x - w + R; // centro del gancho de arriba (izquierda)
+      ctx.moveTo(up + tail, y - h + 2 * R);
+      ctx.lineTo(up, y - h + 2 * R);
+      ctx.arc(up, y - h + R, R, Math.PI / 2, (Math.PI * 3) / 2);
+      ctx.lineTo(x + w, y - h);
+      ctx.moveTo(x + w - head, y - h - head);
+      ctx.lineTo(x + w, y - h);
+      ctx.lineTo(x + w - head, y - h + head);
+      const down = x + w - R; // centro del gancho de abajo (derecha)
+      ctx.moveTo(x - w, y + h);
+      ctx.lineTo(down, y + h);
+      ctx.arc(down, y + h - R, R, Math.PI / 2, -Math.PI / 2, true);
+      ctx.lineTo(down - tail, y + h - 2 * R);
       ctx.stroke();
       if (kind === "repeat1") {
-        ctx.font = font(s * 0.95, 800);
+        ctx.font = font(s * 0.8, 800);
         ctx.textAlign = "center";
         ctx.fillText("1", x, y + 0.4);
       }
+    } else if (kind === "order") {
+      // Reproducción en orden: línea que entra por arriba, gira por la izquierda y sale con
+      // flecha hacia la derecha por abajo.
+      const w = s * 1.05;
+      const h = s * 0.62;
+      const head = s * 0.4;
+      ctx.moveTo(x + w, y - h);
+      ctx.lineTo(x - w + h, y - h);
+      ctx.arc(x - w + h, y, h, -Math.PI / 2, Math.PI / 2, true);
+      ctx.lineTo(x + w, y + h);
+      ctx.moveTo(x + w - head, y + h - head);
+      ctx.lineTo(x + w, y + h);
+      ctx.lineTo(x + w - head, y + h + head);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -1357,6 +1496,16 @@ export class XMB {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+/** Corazón centrado en (x, y); `w` = medio ancho. Solo añade el trazado. */
+function heartPath(ctx, x, y, w) {
+  ctx.moveTo(x, y + w * 0.82);
+  ctx.bezierCurveTo(x - w * 0.5, y + w * 0.42, x - w, y + w * 0.08, x - w, y - w * 0.3);
+  ctx.bezierCurveTo(x - w, y - w * 0.82, x - w * 0.28, y - w * 1.02, x, y - w * 0.5);
+  ctx.bezierCurveTo(x + w * 0.28, y - w * 1.02, x + w, y - w * 0.82, x + w, y - w * 0.3);
+  ctx.bezierCurveTo(x + w, y + w * 0.08, x + w * 0.5, y + w * 0.42, x, y + w * 0.82);
+  ctx.closePath();
 }
 
 function clockText() {

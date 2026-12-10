@@ -1,12 +1,18 @@
 // Carga del PSP preparado (tools/blender/prepare_psp.py + tools/optimize-model.mjs).
 // Contrato de nombres: Body, Screen, DPad_{Up,Down,Left,Right},
 // Btn_{Cross,Circle,Triangle,Square,Home,VolDown,VolUp,Display,Sound,Select,Start}.
+// Materiales: PSP_Body (negro, por defecto), PSP_Body_White (variante blanca: mismo cuerpo, otro
+// atlas de color) y PSP_Screen.
 import * as THREE from "three/webgpu";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { plasticSurface } from "../shaders/wear-plastic.js";
+import { Colorway } from "./colorway.js";
 
-export async function loadPSP(url, { renderer, onProgress } = {}) {
+/**
+ * @param {object} [opts.colorway] - opciones de Colorway (index inicial, reducedMotion...)
+ */
+export async function loadPSP(url, { renderer, onProgress, colorway: colorwayOpts } = {}) {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const gltf = await loader.loadAsync(url, (e) => {
@@ -14,7 +20,8 @@ export async function loadPSP(url, { renderer, onProgress } = {}) {
   });
 
   const root = gltf.scene;
-  const parts = { root, body: null, screen: null, buttons: new Map() };
+  const colorway = new Colorway(colorwayOpts);
+  const parts = { root, body: null, screen: null, buttons: new Map(), colorway };
   const maxAniso = renderer?.getMaxAnisotropy?.() ?? 8;
   let bodyMaterial = null;
   let bodyAO = null;
@@ -29,8 +36,21 @@ export async function loadPSP(url, { renderer, onProgress } = {}) {
 
   if (!parts.body || !parts.screen) throw new Error("El GLB no tiene los nodos Body/Screen esperados");
 
-  // Cuerpo -> MeshPhysicalNodeMaterial: pintura negra + barniz cuya rugosidad sale del mapa de
-  // desgaste (huellas, manchas, rayas). Ver src/shaders/wear-plastic.js.
+  // Variante blanca: ninguna malla la usa por defecto (KHR_materials_variants), así que el
+  // cargador no la lee sola. Solo hace falta su atlas de color.
+  const whiteIndex = gltf.parser.json.materials?.findIndex((m) => m.name === "PSP_Body_White") ?? -1;
+  let whiteMap = null;
+  if (whiteIndex >= 0) {
+    const whiteMaterial = await gltf.parser.getDependency("material", whiteIndex);
+    whiteMap = whiteMaterial.map;
+    if (whiteMap) whiteMap.anisotropy = maxAniso;
+    whiteMaterial.dispose(); // solo el material: la textura se queda
+  } else {
+    console.warn("[psp] El GLB no trae la variante blanca (PSP_Body_White): ejecuta `npm run model`.");
+  }
+
+  // Cuerpo -> MeshPhysicalNodeMaterial: pintura (negra o blanca) + barniz cuya rugosidad sale
+  // del mapa de desgaste (huellas, manchas, rayas). Ver src/shaders/wear-plastic.js.
   if (bodyMaterial) {
     const m = bodyMaterial;
     bodyAO = m.aoMap;
@@ -45,6 +65,10 @@ export async function loadPSP(url, { renderer, onProgress } = {}) {
     if (m.roughnessMap && m.normalMap) {
       const s = plasticSurface({
         map: m.map,
+        whiteMap,
+        whiteness: colorway.whiteness,
+        whiteGain: colorway.u.whiteGain,
+        wet: colorway.wet,
         mrMap: m.roughnessMap,
         normalMap: m.normalMap,
         normalScale: m.normalScale,
@@ -58,6 +82,7 @@ export async function loadPSP(url, { renderer, onProgress } = {}) {
       physical.specularIntensityNode = s.specularIntensity;
       physical.clearcoatNode = s.clearcoat;
       physical.clearcoatRoughnessNode = s.clearcoatRoughness;
+      physical.emissiveNode = colorway.emissive; // filo de luz al cambiar de color
       physical.userData.wear = s.wear; // ajustes en caliente (depuración)
     } else {
       Object.assign(physical, { normalMap: m.normalMap, roughnessMap: m.roughnessMap, roughness: m.roughness });
@@ -99,5 +124,8 @@ export async function loadPSP(url, { renderer, onProgress } = {}) {
 
   // Centro del display (en coordenadas del modelo) para el zoom a la pantalla.
   parts.screenCenter = parts.screen.position.clone();
+  parts.screen.geometry.computeBoundingBox();
+  const screenHalf = parts.screen.geometry.boundingBox.getSize(new THREE.Vector3()).multiply(parts.screen.scale);
+  colorway.attach(root, parts.screenCenter, screenHalf.multiplyScalar(0.5)); // la pintura brota del marco
   return parts;
 }

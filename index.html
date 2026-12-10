@@ -9,6 +9,34 @@
       content="Portafolio de Alejandro Lasso, desarrollador interesado en crear experiencias web visuales e inmersivas."
     />
     <meta name="theme-color" content="#07080b" />
+    <meta name="color-scheme" content="dark" />
+    <!-- Mínimo crítico en línea: fondo oscuro desde el primer fotograma y overlays ocultos
+         aunque la hoja de estilos tarde. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #07080b;
+        color: rgba(255, 255, 255, 0.86);
+      }
+      .brand,
+      .controls,
+      .credits {
+        opacity: 0;
+      }
+    </style>
+    <!-- Hoja enlazada (bloquea el render) en vez de importarla desde main.js: en desarrollo
+         Vite la inyectaba con JS después de cargar todo three/webgpu y se veía el HTML sin estilos. -->
+    <link rel="stylesheet" href="/src/style.css" />
+    <link
+      rel="preload"
+      href="/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="preload" href="/models/psp.glb" as="fetch" type="model/gltf-binary" crossorigin />
   </head>
   <body>

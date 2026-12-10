@@ -91,7 +91,9 @@ export class MusicPlayer {
     this.fadingOut = false;
     this.shuffle = false;
     /** off | all (repite la lista) | one (repite la canción) */
-    this.repeat = "off";
+    this.repeat = "all";
+    /** Velocidad de reproducción (mantiene el tono). */
+    this.rate = 1;
     /** (type: "play" | "ended" | "error" | "blocked", track) => void */
     this.onEvent = () => {};
   }
@@ -190,6 +192,18 @@ export class MusicPlayer {
     return this.repeat;
   }
 
+  /** 1.0× → 1.25× → 1.5× → 0.75× → 1.0×. El tiempo mostrado sigue siendo el del fragmento. */
+  cycleRate() {
+    const rates = [1, 1.25, 1.5, 0.75];
+    this.rate = rates[(rates.indexOf(this.rate) + 1) % rates.length];
+    if (this.audio) {
+      // load() vuelve a defaultPlaybackRate: se fijan los dos para que valga en la siguiente canción.
+      this.audio.defaultPlaybackRate = this.rate;
+      this.audio.playbackRate = this.rate;
+    }
+    return this.rate;
+  }
+
   /** Siguiente canción al terminar (según aleatorio / repetir); -1 = parar. */
   nextIndex(from = this.index) {
     const n = this.tracks.length;
@@ -269,6 +283,8 @@ export class MusicPlayer {
     const a = new Audio();
     a.preload = "auto";
     a.crossOrigin = "anonymous";
+    a.preservesPitch = true;
+    a.defaultPlaybackRate = this.rate;
     a.addEventListener("ended", () => this.status === "playing" && this.#finish());
     a.addEventListener("error", () => this.#fail());
     const src = ctx.createMediaElementSource(a);

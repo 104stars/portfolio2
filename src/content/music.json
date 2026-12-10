@@ -8,7 +8,8 @@
       "year": 2019,
       "cover": "/music/covers/a-beacon-school-its-late.webp",
       "audio": "/music/previews/a-beacon-school-its-late.mp3",
-      "start": 74,
+      "start": 78
+      ,
       "duration": 30
     },
     {
@@ -39,6 +40,17 @@
       "cover": "/music/covers/yaego-ketamina.webp",
       "audio": "/music/previews/yaego-ketamina.mp3",
       "start": 190,
+      "duration": 30
+    },
+    {
+      "title": "Not in Love",
+      "artist": "Crystal Castles",
+      "album": "Crystal Castles (II)",
+      "year": 2010,
+      "cover": "/music/covers/crystal-castles-not-in-love.webp",
+      "audio": "/music/previews/crystal-castles-not-in-love.mp3",
+      "source": "not in love.mp3",
+      "start": 108,
       "duration": 30
     },
     {

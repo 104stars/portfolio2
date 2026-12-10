@@ -86,6 +86,17 @@ const circle = (ctx, x, y, r) => {
   ctx.arc(x, y, r, 0, TAU);
 };
 
+/** Silueta de la consola (con la pantalla, la cruceta y dos botones calados; usar "evenodd"). */
+function handheldPath(ctx, s) {
+  ctx.roundRect(-0.48 * s, -0.23 * s, 0.96 * s, 0.46 * s, 0.23 * s);
+  ctx.roundRect(-0.21 * s, -0.15 * s, 0.42 * s, 0.3 * s, 0.03 * s);
+  const [cx, L, t] = [-0.345, 0.095, 0.033];
+  const cross = [[-t, -L], [t, -L], [t, -t], [L, -t], [L, t], [t, t], [t, L], [-t, L], [-t, t], [-L, t], [-L, -t], [-t, -t]];
+  roundedPoly(ctx, cross.map(([x, y]) => [(cx + x) * s, y * s]), 0.012 * s);
+  circle(ctx, 0.3 * s, 0.05 * s, 0.037 * s);
+  circle(ctx, 0.375 * s, -0.035 * s, 0.037 * s);
+}
+
 // Dos corcheas unidas, como en una partitura grabada: cabezas ovaladas inclinadas, plicas a la
 // derecha y una barra inclinada, en UNA silueta continua.
 const NOTE = (() => {
@@ -274,21 +285,24 @@ export const icons = {
 
   /** Este portafolio: consola portátil genérica con pantalla, cruceta y botones recortados. */
   handheld(ctx, s) {
-    const p = (x, y) => [x * s, y * s];
-    relief(
-      ctx,
-      s,
-      () => {
-        ctx.roundRect(-0.48 * s, -0.23 * s, 0.96 * s, 0.46 * s, 0.23 * s);
-        ctx.roundRect(-0.21 * s, -0.15 * s, 0.42 * s, 0.3 * s, 0.03 * s);
-        const [cx, L, t] = [-0.345, 0.095, 0.033];
-        const cross = [[-t, -L], [t, -L], [t, -t], [L, -t], [L, t], [t, t], [t, L], [-t, L], [-t, t], [-L, t], [-L, -t], [-t, -t]];
-        roundedPoly(ctx, cross.map(([x, y]) => p(cx + x, y)), 0.012 * s);
-        circle(ctx, 0.3 * s, 0.05 * s, 0.037 * s);
-        circle(ctx, 0.375 * s, -0.035 * s, 0.037 * s);
+    relief(ctx, s, () => handheldPath(ctx, s), { rule: "evenodd" });
+  },
+
+  /** Color de la consola: la misma consola partida en diagonal en dos tonos (como el barrido). */
+  shell(ctx, s) {
+    relief(ctx, s, () => handheldPath(ctx, s), {
+      rule: "evenodd",
+      gloss() {
+        ctx.beginPath();
+        ctx.moveTo(0.06 * s, -0.6 * s);
+        ctx.lineTo(0.6 * s, -0.6 * s);
+        ctx.lineTo(0.6 * s, 0.6 * s);
+        ctx.lineTo(-0.18 * s, 0.6 * s);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(30, 44, 70, 0.5)";
+        ctx.fill();
       },
-      { rule: "evenodd" },
-    );
+    });
   },
 
   /** Créditos: estrella de puntas suaves tallada en facetas. */

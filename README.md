@@ -42,6 +42,7 @@ src/
   scene/stage.js         ← escena, cámara, sombra de contacto, post-proceso (bloom MRT emisivo)
   scene/lighting-studio.js ← estudio de cajas de luz horneado a PMREM (STUDIO + bakeStudio)
   scene/psp.js           ← carga del GLB + materiales TSL del cuerpo y del vidrio
+  scene/colorway.js      ← color de la carcasa (negro / blanco) y su animación de cambio
   ui/controlsMenu.js     ← menú desplegable de controles (tecla ?)
   scene/buttons.js       ← botones que se hunden (muelles) + auto-repetición
   scene/rig.js           ← intro, flotación, paralaje, arrastre y zoom
@@ -49,6 +50,7 @@ src/
   audio/sfx.js           ← sonidos sintetizados con Web Audio
 tools/
   blender/prepare_psp.py ← prepara el modelo en Blender (modo background)
+  blender/make_white.py  ← copia blanca del modelo (repinta el atlas de color)
   optimize-model.mjs     ← Meshopt + WebP
 ```
 
@@ -92,11 +94,16 @@ Edita `src/content/music.json` (VS Code y otros IDE autocompletan y validan los 
   está abierto.
 - Portadas cuadradas (~512 px, webp/jpg/png). Audio en mp3 (o m4a/ogg). Usa archivos propios en
   `public/`: las URL externas necesitan CORS para el visualizador.
-- Reproductor: portada, título/artista/álbum, progreso y controles (aleatorio, anterior,
-  reproducir/pausa, siguiente, repetir lista o canción). El acento toma el color de la portada.
-- Controles: ✕ abre la canción y pausa/continúa, ← → cambia de canción, ○ vuelve (la música sigue
-  sonando y aparece en la barra de estado). Clic en la barra de progreso para saltar; aleatorio y
-  repetir se activan tocándolos en la pantalla.
+- Reproductor con el layout de PSPMAN: portada grande a la izquierda con el formato del audio
+  debajo; a la derecha título, artista y álbum (tal como se escriben), velocidad, tiempos y barra
+  de progreso, corazón, y abajo repetir · anterior · reproducir/pausa · siguiente · orden. El fondo
+  es un velo oscuro translúcido sobre el color del tema, que mientras suena toma el de la portada,
+  igual que el aro del botón de reproducir. `note` no se dibuja: se lee en el anuncio de
+  accesibilidad al abrir la canción.
+- Controles: ✕ abre la canción y pausa/continúa, ← → cambia de canción, ○ vuelve (también tocando
+  la cabecera; la música sigue sonando y aparece en la barra de estado). Tocando la pantalla:
+  barra de progreso para saltar, `1.0×` cambia la velocidad (1 / 1,25 / 1,5 / 0,75), repetir
+  (lista → canción → no; empieza en lista), orden (seguido / aleatorio) y corazón.
 - Los recortes se igualan a −12 LUFS (una canción tranquila sube como mucho 3 dB, para no aplastar
   su dinámica) para que el volumen no salte entre canciones.
 - `public/music/previews/` guarda las vistas previas oficiales de 30 s (Deezer; *Citrus* de Apple
@@ -110,7 +117,7 @@ Edita `src/content/music.json` (VS Code y otros IDE autocompletan y validan los 
 Fuente: `assets/source/psp.glb` (Sketchfab, GLB con texturas 4k).
 
 ```bash
-npm run model           # = model:prepare + model:optimize
+npm run model           # = model:prepare + model:white + model:optimize
 npm run model:inspect   # solo reporte + render de verificación (assets/build/)
 ```
 
@@ -120,10 +127,18 @@ npm run model:inspect   # solo reporte + render de verificación (assets/build/)
    pantalla a 0..1 exactamente sobre el área activa del display (las UV originales del atlas se
    conservan como `TEXCOORD_1` para leer las huellas del vidrio). Genera
    `assets/build/psp_prepared.glb`, `psp_report.json` y `psp_preview.png`.
-2. **`model:optimize`**: texturas a WebP 2048 (normal casi sin pérdida) + Meshopt con cuantización.
+2. **`model:white`** (Blender): copia del modelo preparado en blanco cerámico
+   (`tools/blender/make_white.py`). Repinta el atlas de color: la pintura negra pasa a blanco y
+   las serigrafías a gris (el disco del UMD queda blanco con el logo PSP en gris). Se quedan como
+   estaban el anillo metálico, el marco negro del LCD (lo calcula proyectando el área de la
+   pantalla sobre las UV del cuerpo) y los pilotos de color. Genera `assets/build/psp_white_prepared.glb`, `psp_white_basecolor.png` y
+   renders de verificación (`psp_white_preview_front.png` y `psp_white_preview_back.png`).
+3. **`model:optimize`**: texturas a WebP 2048 (normal casi sin pérdida) + Meshopt con cuantización.
    El ORM se separa en `PSP_Body_AO` y `PSP_Body_MR` (rugosidad con el contraste estirado y
    `roughnessFactor` = 1/k, para que el WebP no borre las huellas) y se recorta en 4k la zona del
-   vidrio (`PSP_Screen_Glass`). Resultado: `public/models/psp.glb` (≈2,2 MB, de 12 MB). Usa `--size 4096` si quieres más detalle
+   vidrio (`PSP_Screen_Glass`). De la copia blanca solo toma el atlas de color (la geometría es
+   idéntica): material `PSP_Body_White` con la misma AO, rugosidad y normales, declarado con
+   `KHR_materials_variants` («Negro» por defecto, «Blanco»), que añade unos 80 KB. Resultado: `public/models/psp.glb` (≈2,2 MB, de 12 MB). Usa `--size 4096` si quieres más detalle
    en las serigrafías.
 
 Si Blender está en otra ruta: `BLENDER_PATH="C:/ruta/blender.exe" npm run model`.
@@ -142,6 +157,20 @@ Si Blender está en otra ruta: `BLENDER_PATH="C:/ruta/blender.exe" npm run model
 - El cuerpo es un `MeshPhysicalNodeMaterial` (`PSP_Body_TSL` en `scene/psp.js`) construido con
   `plasticSurface()` de `shaders/wear-plastic.js`: pintura negra bajo un barniz cuya rugosidad sale
   del mapa de desgaste. Ajustes en caliente: `material.userData.wear` (`smudge`, `polish`, `edge`…).
+- Color de la carcasa (*Ajustes → Color de la consola*): el shader muestrea los atlas negro y
+  blanco y los mezcla con `whiteness` (`scene/colorway.js`). Cambiar de color solo mueve
+  uniforms: no hay cambio de material, ni compilación de pipelines, ni subida de texturas.
+  La transición («pintura de luz», 1,5 s) es estática, la consola no se mueve:
+  - La pintura nueva brota del marco de la pantalla, cubre el frente y termina doblando los
+    cantos. Por detrás nace en el disco del UMD.
+  - El frente es orgánico (ruido fractal 3D) y tiene un filo de luz emisivo con el color del tema,
+    iridiscencia y destellos.
+  - Detrás del frente la pintura se ve fresca (barniz de espejo, sin huellas) y se asienta enseguida.
+  - Al empezar, la pantalla da un pequeño destello.
+
+  Si vuelves a cambiar a mitad, la pintura vuelve hacia la pantalla desde donde está, sin saltos.
+  Con «reducir movimiento» es un fundido de 0,45 s. En caliente: `psp.colorway.u` (`glow`,
+  `whiteGain`) y `psp.colorway.duration`.
 - El vidrio de la pantalla es el clearcoat del material de la pantalla
   (`shaders/material-glass.js`); su fuerza de reflejo es el uniform `wear.reflection`
   (`envMapIntensity` no afecta a `scene.environment` en NodeMaterial).
