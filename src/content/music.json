@@ -1,0 +1,85 @@
+{
+  "$schema": "./music.schema.json",
+  "tracks": [
+    {
+      "title": "It's Late",
+      "artist": "A Beacon School",
+      "album": "Cola",
+      "year": 2019,
+      "cover": "/music/covers/a-beacon-school-its-late.webp",
+      "audio": "/music/previews/a-beacon-school-its-late.mp3",
+      "start": 74,
+      "duration": 30
+    },
+    {
+      "title": "AMERICAN GIRL",
+      "artist": "Tiffany Day",
+      "album": "HALO",
+      "year": 2026,
+      "cover": "/music/covers/tiffany-day-american-girl.webp",
+      "audio": "/music/previews/tiffany-day-american-girl.mp3",
+      "start": 48,
+      "duration": 30
+    },
+    {
+      "title": "blackbirds",
+      "artist": "2hollis",
+      "album": "2",
+      "year": 2023,
+      "cover": "/music/covers/2hollis-blackbirds.webp",
+      "audio": "/music/previews/2hollis-blackbirds.mp3",
+      "start": 117,
+      "duration": 30
+    },
+    {
+      "title": "ketamina",
+      "artist": "Yaego & KUČKA",
+      "album": "Sencillo",
+      "year": 2025,
+      "cover": "/music/covers/yaego-ketamina.webp",
+      "audio": "/music/previews/yaego-ketamina.mp3",
+      "start": 190,
+      "duration": 30
+    },
+    {
+      "title": "Thursday",
+      "artist": "Asobi Seksu",
+      "album": "Citrus",
+      "year": 2006,
+      "cover": "/music/covers/asobi-seksu-thursday.webp",
+      "audio": "/music/previews/asobi-seksu-thursday.mp3",
+      "start": 87,
+      "duration": 30
+    },
+    {
+      "title": "Hell of a Life",
+      "artist": "Kanye West",
+      "album": "My Beautiful Dark Twisted Fantasy",
+      "year": 2010,
+      "cover": "/music/covers/kanye-west-hell-of-a-life.webp",
+      "audio": "/music/previews/kanye-west-hell-of-a-life.mp3",
+      "start": 15,
+      "duration": 30
+    },
+    {
+      "title": "get to you",
+      "artist": "Dj Cinéma Quartier Latin",
+      "album": "Sencillo",
+      "year": 2023,
+      "cover": "/music/covers/dj-cinema-quartier-latin-get-to-you.webp",
+      "audio": "/music/previews/dj-cinema-quartier-latin-get-to-you.mp3",
+      "start": 183,
+      "duration": 30
+    },
+    {
+      "title": "IZ-US",
+      "artist": "Aphex Twin",
+      "album": "Come to Daddy",
+      "year": 1997,
+      "cover": "/music/covers/aphex-twin-iz-us.webp",
+      "audio": "/music/previews/aphex-twin-iz-us.mp3",
+      "start": 48,
+      "duration": 30
+    }
+  ]
+}

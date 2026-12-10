@@ -1,0 +1,29 @@
+{
+  "name": "portfolio-psp",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Portafolio de Alejandro Lasso dentro de una PSP 3D (Three.js WebGPU + TSL)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "model:inspect": "node tools/run-blender.mjs inspect",
+    "model:prepare": "node tools/run-blender.mjs prepare",
+    "model:optimize": "node tools/optimize-model.mjs",
+    "model": "npm run model:prepare && npm run model:optimize"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@rolldown/binding-win32-x64-msvc": "^1.4.0",
+    "meshoptimizer": "^1.0.1",
+    "sharp": "^0.35.6",
+    "vite": "^8.4.2"
+  }
+}

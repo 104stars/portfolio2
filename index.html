@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Alejandro Lasso — Portafolio</title>
+    <meta
+      name="description"
+      content="Portafolio de Alejandro Lasso, desarrollador interesado en crear experiencias web visuales e inmersivas."
+    />
+    <meta name="theme-color" content="#07080b" />
+    <link rel="preload" href="/models/psp.glb" as="fetch" type="model/gltf-binary" crossorigin />
+  </head>
+  <body>
+    <canvas id="scene" aria-hidden="true"></canvas>
+
+    <div id="loader" class="loader" role="status">
+      <div class="loader__bar"><span id="loader-progress"></span></div>
+      <p id="loader-text">Cargando</p>
+    </div>
+
+    <header class="brand">
+      <p class="brand__name">Alejandro Lasso</p>
+      <p class="brand__role">Desarrollador · experiencias web inmersivas</p>
+    </header>
+
+    <!-- Controles: botón discreto que despliega la chuleta (patrón "disclosure", ver src/ui/controlsMenu.js).
+         data-for="desk" solo con ratón/teclado; data-for="touch" solo en pantallas táctiles. -->
+    <div class="controls" id="controls">
+      <button
+        type="button"
+        class="controls__toggle"
+        id="controls-toggle"
+        aria-expanded="false"
+        aria-controls="controls-panel"
+        aria-keyshortcuts="?"
+      >
+        <svg class="controls__glyph" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path class="g-tri" d="M8 1.7 10 5.1H6Z" />
+          <rect class="g-sq" x="1.6" y="6.3" width="3.4" height="3.4" rx="0.5" />
+          <circle class="g-ci" cx="12.7" cy="8" r="1.8" />
+          <path class="g-x" d="m6.4 11.2 3.2 3.2m0-3.2-3.2 3.2" />
+        </svg>
+        <span>Controles</span>
+        <svg class="controls__chevron" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+          <path d="M2.6 6.1 5 3.7l2.4 2.4" />
+        </svg>
+      </button>
+
+      <div class="controls__panel" id="controls-panel" role="region" aria-labelledby="controls-title" data-own-keys hidden>
+        <div class="controls__head">
+          <p class="controls__title" id="controls-title">Controles</p>
+          <p class="controls__hint" data-for="desk"><kbd>?</kbd> mostrar u ocultar</p>
+        </div>
+
+        <div class="controls__cols">
+          <div class="controls__col">
+            <div class="controls__group" role="group" aria-labelledby="controls-nav">
+              <p class="controls__label" id="controls-nav">Navegación</p>
+              <dl>
+                <div class="controls__row">
+                  <dt>
+                    <span class="psp" role="img" aria-label="Cruceta">
+                      <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M5.4 1.6h3.2v3.8h3.8v3.2H8.6v3.8H5.4V8.6H1.6V5.4h3.8Z" /></svg>
+                    </span>
+                    <span class="keys" data-for="desk"><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd></span>
+                  </dt>
+                  <dd>Moverse</dd>
+                </div>
+                <div class="controls__row">
+                  <dt><span class="psp"><span class="sym sym--cross" role="img" aria-label="Cruz">✕</span></span><span class="keys" data-for="desk"><kbd>Enter</kbd></span></dt>
+                  <dd>Abrir</dd>
+                </div>
+                <div class="controls__row">
+                  <dt><span class="psp"><span class="sym sym--circle" role="img" aria-label="Círculo">○</span></span><span class="keys" data-for="desk"><kbd>Esc</kbd></span></dt>
+                  <dd>Volver</dd>
+                </div>
+                <div class="controls__row">
+                  <dt><span class="psp"><span class="tag">Home</span></span><span class="keys" data-for="desk"><kbd>H</kbd></span></dt>
+                  <dd>Inicio</dd>
+                </div>
+                <div class="controls__row controls__row--gesture">
+                  <dt><span data-for="desk">Clic</span><span data-for="touch">Toca</span></dt>
+                  <dd>Botones y pantalla</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="controls__group" role="group" aria-labelledby="controls-cam">
+              <p class="controls__label" id="controls-cam">Cámara</p>
+              <dl>
+                <div class="controls__row">
+                  <dt><span class="psp"><span class="sym sym--triangle" role="img" aria-label="Triángulo">△</span></span><span class="keys" data-for="desk"><kbd>T</kbd></span></dt>
+                  <dd>Acercar a la pantalla</dd>
+                </div>
+                <div class="controls__row controls__row--gesture">
+                  <dt><span data-for="desk">Arrastrar</span><span data-for="touch">Desliza</span></dt>
+                  <dd>Girar la consola</dd>
+                </div>
+                <div class="controls__row controls__row--gesture">
+                  <dt><span data-for="desk">Rueda</span><span data-for="touch">Pellizca</span></dt>
+                  <dd>Zoom</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+
+          <div class="controls__col">
+            <div class="controls__group" role="group" aria-labelledby="controls-sys">
+              <p class="controls__label" id="controls-sys">Sistema</p>
+              <dl>
+                <div class="controls__row">
+                  <dt><span class="psp"><span class="sym sym--square" role="img" aria-label="Cuadrado">□</span></span><span class="keys" data-for="desk"><kbd>Q</kbd></span></dt>
+                  <dd>Color del tema</dd>
+                </div>
+                <div class="controls__row">
+                  <dt><span class="psp"><span class="tag">Select</span></span><span class="keys" data-for="desk"><kbd>S</kbd></span></dt>
+                  <dd>Ocultar la interfaz</dd>
+                </div>
+                <div class="controls__row">
+                  <dt><span class="psp"><span class="tag">Vol</span></span><span class="keys" data-for="desk"><kbd>+</kbd><kbd>−</kbd></span></dt>
+                  <dd>Volumen</dd>
+                </div>
+                <div class="controls__row">
+                  <dt><span class="psp"><span class="tag" role="img" aria-label="Sonido">♪</span></span><span class="keys" data-for="desk"><kbd>M</kbd></span></dt>
+                  <dd>Sonido sí / no</dd>
+                </div>
+                <div class="controls__row">
+                  <dt><span class="psp"><span class="tag" role="img" aria-label="Pantalla">☼</span></span><span class="keys" data-for="desk"><kbd>B</kbd></span></dt>
+                  <dd>Brillo</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="controls__group" role="group" aria-labelledby="controls-pad" data-for="desk">
+              <p class="controls__label" id="controls-pad">Mando</p>
+              <dl>
+                <div class="controls__row controls__row--gesture">
+                  <dt>Cruceta o stick</dt>
+                  <dd>Moverse</dd>
+                </div>
+                <div class="controls__row controls__row--pairs">
+                  <dt class="sr-only">Botones</dt>
+                  <dd>
+                    <span class="pair"><kbd>A</kbd><span class="sym sym--cross" role="img" aria-label="Cruz">✕</span></span>
+                    <span class="pair"><kbd>B</kbd><span class="sym sym--circle" role="img" aria-label="Círculo">○</span></span>
+                    <span class="pair"><kbd>Y</kbd><span class="sym sym--triangle" role="img" aria-label="Triángulo">△</span></span>
+                    <span class="pair"><kbd>X</kbd><span class="sym sym--square" role="img" aria-label="Cuadrado">□</span></span>
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </div>
+
+        <p class="controls__foot" data-for="desk">
+          También <kbd>Espacio</kbd> o <kbd>X</kbd> para abrir, <kbd>Retroceso</kbd> o <kbd>C</kbd> para volver y
+          <kbd>P</kbd> como START.
+        </p>
+      </div>
+    </div>
+
+    <footer class="credits">
+      Modelo «<a href="https://sketchfab.com/3d-models/sony-psp-dca89d10ec304d0cab76837750df7761" target="_blank" rel="noopener">Sony PSP</a>»
+      de <a href="https://sketchfab.com/strov" target="_blank" rel="noopener">Ilya Ostrovsky</a>,
+      <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+    </footer>
+
+    <div id="announcer" class="sr-only" aria-live="polite"></div>
+    <main id="sr-content" class="sr-only"></main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

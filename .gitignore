@@ -1,0 +1,7 @@
+node_modules
+dist
+assets/build
+*.log
+.DS_Store
+assets/music/*
+!assets/music/LEEME.md
