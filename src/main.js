@@ -12,7 +12,7 @@ import { Stage } from "./scene/stage.js";
 import { LCD_RES, createScreenMaterial } from "./screen/screenMaterial.js";
 import { XMB } from "./screen/ui/xmb.js";
 import { BRIGHTNESS, Settings, THEMES } from "./settings.js";
-import { initControlsMenu } from "./ui/controlsMenu.js";
+import { initControlsMenu, initCreditsMenu } from "./ui/controlsMenu.js";
 import { clamp, damp } from "./utils/anim.js";
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +23,7 @@ async function main() {
   const tracks = loadTracks();
   buildAccessibleContent(tracks);
   initControlsMenu();
+  initCreditsMenu();
 
   // ---------------------------------------------------------------- renderer
   const canvas = $("scene");

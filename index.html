@@ -188,10 +188,32 @@
       </div>
     </div>
 
-    <footer class="credits">
-      Modelo «<a href="https://sketchfab.com/3d-models/sony-psp-dca89d10ec304d0cab76837750df7761" target="_blank" rel="noopener">Sony PSP</a>»
-      de <a href="https://sketchfab.com/strov" target="_blank" rel="noopener">Ilya Ostrovsky</a>,
-      <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+    <!-- Créditos: una palabra subrayada que despliega la atribución completa (mismo patrón que Controles). -->
+    <footer class="credits" id="credits">
+      <button
+        type="button"
+        class="credits__toggle"
+        id="credits-toggle"
+        aria-expanded="false"
+        aria-controls="credits-panel"
+      >Créditos</button>
+
+      <div class="credits__panel" id="credits-panel" role="region" aria-labelledby="credits-title" hidden>
+        <p class="credits__title" id="credits-title">Créditos</p>
+        <dl>
+          <div class="credits__row">
+            <dt>Modelo 3D</dt>
+            <dd>
+              «<a href="https://sketchfab.com/3d-models/sony-psp-dca89d10ec304d0cab76837750df7761" target="_blank" rel="noopener">Sony PSP</a>»
+              de <a href="https://sketchfab.com/strov" target="_blank" rel="noopener">Ilya Ostrovsky</a>
+            </dd>
+          </div>
+          <div class="credits__row">
+            <dt>Licencia</dt>
+            <dd><a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></dd>
+          </div>
+        </dl>
+      </div>
     </footer>
 
     <div id="announcer" class="sr-only" aria-live="polite"></div>
