@@ -1,5 +1,6 @@
 // Iconos vectoriales propios para la interfaz de la pantalla (dibujados con Canvas 2D).
-// Cada función dibuja centrada en (0,0) con tamaño `s` usando el fillStyle actual.
+// Cada función dibuja centrada en (0,0) con tamaño `s` usando el fillStyle actual. Los símbolos
+// de línea (batería, pistas de botones, reproductor) están en glyphs.js.
 //
 // Todos comparten el mismo lenguaje: siluetas sólidas de esquinas suaves y, desde RELIEF_MIN,
 // relieve con luz desde arriba a la izquierda (ver `relief`). Por debajo de ese tamaño (barra de
@@ -453,52 +454,3 @@ export const icons = {
     });
   },
 };
-
-/** Batería de la barra de estado. */
-export function drawBattery(ctx, x, y, level = 3) {
-  ctx.save();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = ctx.fillStyle;
-  ctx.beginPath();
-  ctx.roundRect(x, y - 4.5, 16, 9, 1.6);
-  ctx.stroke();
-  ctx.fillRect(x + 16.5, y - 2, 1.6, 4);
-  for (let i = 0; i < level; i++) ctx.fillRect(x + 2 + i * 4.4, y - 2.6, 3.4, 5.2);
-  ctx.restore();
-}
-
-/** Símbolos de los botones de acción para las pistas en pantalla. */
-export function drawGlyph(ctx, kind, x, y, r = 4.2) {
-  ctx.save();
-  ctx.lineWidth = 1.4;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  const colors = { cross: "#9cc0ff", circle: "#ff9aa6", triangle: "#8ef0d0", square: "#f5b2ea" };
-  ctx.strokeStyle = colors[kind] ?? "#fff";
-  ctx.beginPath();
-  if (kind === "cross") {
-    ctx.moveTo(x - r * 0.8, y - r * 0.8);
-    ctx.lineTo(x + r * 0.8, y + r * 0.8);
-    ctx.moveTo(x + r * 0.8, y - r * 0.8);
-    ctx.lineTo(x - r * 0.8, y + r * 0.8);
-  } else if (kind === "circle") {
-    ctx.arc(x, y, r * 0.9, 0, TAU);
-  } else if (kind === "triangle") {
-    ctx.moveTo(x, y - r);
-    ctx.lineTo(x + r * 0.95, y + r * 0.7);
-    ctx.lineTo(x - r * 0.95, y + r * 0.7);
-    ctx.closePath();
-  } else if (kind === "square") {
-    ctx.rect(x - r * 0.75, y - r * 0.75, r * 1.5, r * 1.5);
-  } else if (kind === "lr") {
-    ctx.strokeStyle = "#fff";
-    ctx.moveTo(x - r * 0.3, y - r * 0.8);
-    ctx.lineTo(x - r * 1.1, y);
-    ctx.lineTo(x - r * 0.3, y + r * 0.8);
-    ctx.moveTo(x + r * 0.3, y - r * 0.8);
-    ctx.lineTo(x + r * 1.1, y);
-    ctx.lineTo(x + r * 0.3, y + r * 0.8);
-  }
-  ctx.stroke();
-  ctx.restore();
-}

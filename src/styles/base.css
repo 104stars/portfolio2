@@ -1,0 +1,42 @@
+/* Variables, reset, página y lienzo 3D. */
+:root {
+  --bg: #07080b;
+  --ink: rgba(255, 255, 255, 0.86);
+  --dim: rgba(255, 255, 255, 0.46);
+  --font: "Manrope Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+
+/* Contenedor del lienzo 3D (src/scene/Scene.jsx): R3F mete dentro su <canvas> a pantalla completa. */
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+
+body.is-hover #scene {
+  cursor: pointer;
+}
+body.is-dragging #scene {
+  cursor: grabbing;
+}

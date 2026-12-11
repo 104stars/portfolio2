@@ -14,12 +14,12 @@
 // - Vidrio de la pantalla: recorte en resolucion nativa (4k) de la rugosidad del atlas bajo
 //   la pantalla (sus UV originales llegan como TEXCOORD_1 desde Blender). Se guarda en el material
 //   PSP_Screen como metallicRoughnessTexture (texCoord 1 + KHR_texture_transform, metallicFactor 0)
-//   y la AO del cuerpo como occlusionTexture (texCoord 1). La app (src/scene/psp.js) los pasa al
+//   y la AO del cuerpo como occlusionTexture (texCoord 1). La app (src/scene/psp/loadPsp.js) los pasa al
 //   material TSL de la pantalla.
 // - Variante blanca (tools/blender/make_white.py): su geometría es idéntica, así que no se duplica.
 //   Solo se toma su atlas de color y se añade como material PSP_Body_White (misma AO, rugosidad y
 //   normales que PSP_Body) declarado con KHR_materials_variants: "Negro" (por defecto) / "Blanco".
-//   La app carga las dos texturas al inicio y las mezcla en el shader (src/scene/psp.js).
+//   La app carga las dos texturas al inicio y las mezcla en el shader (src/scene/psp/loadPsp.js).
 // Los nombres de nodos (Body, Screen, DPad_*, Btn_*) se conservan: la app depende de ellos.
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, EXTTextureWebP, KHRMaterialsVariants, KHRTextureTransform } from "@gltf-transform/extensions";

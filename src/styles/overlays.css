@@ -1,0 +1,56 @@
+/* Overlays del DOM sobre la escena: marca, y aparición de controles y créditos (las clases
+   is-ready / is-clean del <body> las pone src/hooks/useBodyClasses.js). */
+.brand,
+.controls,
+.credits {
+  position: fixed;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+}
+body.is-ready .brand,
+body.is-ready .controls,
+body.is-ready .credits {
+  opacity: 1;
+}
+body.is-clean .brand,
+body.is-clean .controls,
+body.is-clean .credits {
+  opacity: 0;
+}
+
+.brand {
+  top: max(22px, env(safe-area-inset-top));
+  left: max(26px, env(safe-area-inset-left));
+}
+.brand__name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+.brand__role {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+/* Controles y créditos: invisibles e inertes (sin clic ni foco) hasta que la interfaz está lista */
+.controls,
+.credits {
+  z-index: 3;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  visibility: hidden;
+  transition: opacity 1.2s ease, visibility 0s linear 1.2s;
+}
+body.is-ready .controls,
+body.is-ready .credits {
+  visibility: visible;
+  transition: opacity 1.2s ease, visibility 0s;
+}
+body.is-clean .controls,
+body.is-clean .credits {
+  visibility: hidden;
+  transition: opacity 1.2s ease, visibility 0s linear 1.2s;
+}

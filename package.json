@@ -15,14 +15,20 @@
     "model": "npm run model:prepare && npm run model:white && npm run model:optimize"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "@fontsource-variable/manrope": "^5.3.2",
-    "three": "^0.187.0"
+    "@react-three/fiber": "^9.8.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
     "@rolldown/binding-win32-x64-msvc": "^1.4.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "meshoptimizer": "^1.0.1",
     "sharp": "^0.35.6",
     "vite": "^8.4.2"

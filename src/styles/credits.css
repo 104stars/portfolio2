@@ -1,0 +1,124 @@
+/* ---------- Créditos: palabra subrayada + nota desplegable ---------- */
+.credits {
+  right: max(26px, env(safe-area-inset-right));
+}
+
+/* Misma altura que el botón «Controles», para que las dos palabras queden alineadas */
+.credits__toggle {
+  pointer-events: auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: 500 11.5px/1 var(--font);
+  letter-spacing: 0.01em;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(255, 255, 255, 0.3);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: color 0.2s ease, text-decoration-color 0.2s ease;
+}
+/* Zona táctil de ~44px sin agrandar la palabra */
+.credits__toggle::before {
+  content: "";
+  position: absolute;
+  inset: -7px -10px;
+}
+.credits__toggle[aria-expanded="true"] {
+  color: var(--ink);
+  text-decoration-color: rgba(255, 255, 255, 0.7);
+}
+@media (hover: hover) {
+  .credits__toggle:hover {
+    color: var(--ink);
+    text-decoration-color: rgba(255, 255, 255, 0.7);
+  }
+}
+.credits__toggle:focus {
+  outline: none;
+}
+.credits__toggle:focus-visible {
+  outline: 2px solid rgba(143, 180, 255, 0.75);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+
+.credits__panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  max-width: calc(100vw - 2 * max(26px, env(safe-area-inset-right)));
+  padding: 13px 16px 14px;
+  font-size: 11.5px;
+  transform-origin: 100% 100%;
+}
+.credits__panel .credits__title {
+  margin-bottom: 10px;
+}
+.credits dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  gap: 7px 16px;
+}
+.credits__row {
+  display: contents;
+}
+.credits__row dt {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.34);
+}
+.credits__row dd {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.74);
+  white-space: nowrap;
+}
+.credits a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  transition: text-decoration-color 0.2s ease;
+}
+.credits a:hover {
+  text-decoration-color: rgba(255, 255, 255, 0.7);
+}
+.credits a:focus {
+  outline: none;
+}
+.credits a:focus-visible {
+  outline: 2px solid rgba(143, 180, 255, 0.75);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .credits__toggle,
+  .credits a {
+    transition: none;
+  }
+}
+
+/* Pantallas estrechas: créditos abajo a la derecha */
+@media (max-width: 720px) {
+  .credits {
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .credits__panel {
+    max-width: calc(100vw - 2 * max(16px, env(safe-area-inset-right)));
+  }
+}

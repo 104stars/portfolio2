@@ -1,0 +1,10 @@
+/* Hoja de estilos de la página (se enlaza desde index.html para que bloquee el render).
+   El orden importa: cada parcial puede ajustar a los anteriores. */
+@import "@fontsource-variable/manrope";
+@import "./base.css";
+@import "./loader.css";
+@import "./overlays.css";
+@import "./panel.css";
+@import "./controls.css";
+@import "./credits.css";
+@import "./utilities.css";

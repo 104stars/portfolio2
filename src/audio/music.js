@@ -1,77 +1,15 @@
 // Reproductor de fragmentos para la sección Música.
 //
-// Las canciones se configuran en src/content/music.json (con autocompletado por music.schema.json)
-// y sus archivos van en public/music/. El audio pasa por el mismo AudioContext que los efectos
-// (src/audio/sfx.js), así que respeta el volumen y el silencio del PSP. Un AnalyserNode alimenta el
-// visualizador de la pantalla y la energía de graves que hace latir las ondas del fondo.
-import data from "../content/music.json"; // ya con los recortes de tools/music-clips.mjs
-import { parseStart } from "./parse-start.js";
+// Las canciones llegan normalizadas desde src/content/tracks.js. El audio pasa por el mismo
+// AudioContext que los efectos (src/audio/sfx.js), así que respeta el volumen y el silencio del
+// PSP. Un AnalyserNode alimenta el visualizador de la pantalla y la energía de graves que hace
+// latir las ondas del fondo.
 
+/** Barras del visualizador (espectro en escala logarítmica). */
 export const BARS = 24;
 const FADE_IN = 0.35;
 const FADE_OUT = 1.4;
 const MUSIC_GAIN = 1.8; // compensa la ganancia de los efectos: volumen efectivo = v²
-
-/** Canciones del JSON con valores por defecto (descarta entradas sin título o audio). */
-export function loadTracks() {
-  const list = Array.isArray(data?.tracks) ? data.tracks : [];
-  const tracks = [];
-  list.forEach((t, i) => {
-    if (!t?.title || !t?.audio) {
-      console.warn(`[música] La canción ${i + 1} necesita "title" y "audio"; se omite.`);
-      return;
-    }
-    const start = parseStart(t.start);
-    if (start === null) console.warn(`[música] "${t.title}": no entiendo start "${t.start}" (usa 75 o "1:15"); empieza desde 0.`);
-    tracks.push({
-      title: String(t.title),
-      artist: String(t.artist ?? ""),
-      album: t.album ? String(t.album) : "",
-      year: Number.isFinite(t.year) ? t.year : null,
-      cover: t.cover ? String(t.cover) : "",
-      audio: String(t.audio),
-      start: start ?? 0,
-      duration: Number(t.duration) > 0 ? Number(t.duration) : 30,
-      note: t.note ? String(t.note) : "",
-      clipError: t.clipError ? String(t.clipError) : "",
-      color: /^#[0-9a-f]{6}$/i.test(t.color ?? "") ? t.color : null,
-    });
-  });
-  return tracks;
-}
-
-/** Color representativo de una portada (promedio ponderado por saturación), en hex sRGB. */
-export function coverColor(img) {
-  try {
-    const n = 24;
-    const c = document.createElement("canvas");
-    c.width = c.height = n;
-    const ctx = c.getContext("2d", { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0, n, n);
-    const px = ctx.getImageData(0, 0, n, n).data;
-    let r = 0;
-    let g = 0;
-    let b = 0;
-    let wsum = 0;
-    for (let i = 0; i < px.length; i += 4) {
-      const R = px[i] / 255;
-      const G = px[i + 1] / 255;
-      const B = px[i + 2] / 255;
-      const max = Math.max(R, G, B);
-      const min = Math.min(R, G, B);
-      const sat = max > 0 ? (max - min) / max : 0;
-      const w = 0.05 + sat * sat * max;
-      r += R * w;
-      g += G * w;
-      b += B * w;
-      wsum += w;
-    }
-    const hex = (v) => Math.round((v / wsum) * 255).toString(16).padStart(2, "0");
-    return `#${hex(r)}${hex(g)}${hex(b)}`;
-  } catch {
-    return null;
-  }
-}
 
 export class MusicPlayer {
   /** @param {import("./sfx.js").Sfx} sfx */

@@ -1,0 +1,58 @@
+// Montaje del llavero: dónde está el agujero de la correa en el modelo, la anilla que pasa por él
+// y qué charms cuelgan de ella.
+import { mm } from "./geometry.js";
+
+/**
+ * Agujero de la correa (esquina inferior izquierda, en la pestaña central de la carcasa), en el
+ * espacio del modelo (x derecha, y arriba, z hacia el frente). Medido con rayos en Blender sobre
+ * assets/build/psp_prepared.glb: la ranura mide ~8,5 x 3,6 mm y atraviesa la pestaña de delante
+ * atrás; debajo queda una barra de 2 mm de alto y 6 mm de grosor.
+ */
+export const LUG = {
+  /** Centro de la ranura a lo largo de la barra. */
+  x: -0.632,
+  /** Cara superior de la barra (la anilla se apoya en sus dos esquinas). */
+  barTop: -0.3506,
+  /** Plano medio de la pestaña y medio grosor. */
+  finZ: 0.0058,
+  finHalf: 0.0297,
+};
+
+/** Anilla partida de 11,6 mm: alambre plano de 0,75 x 0,48 mm, dos vueltas. */
+export const SPLIT_RING = { R: mm(5.425), radial: mm(0.75), axial: mm(0.48) };
+
+/** Radio interior de la anilla principal. */
+export const ringInnerRadius = () => SPLIT_RING.R - SPLIT_RING.radial / 2;
+
+/**
+ * Centro de la anilla en el espacio del modelo: cuelga apoyada en las dos esquinas superiores de
+ * la barra (su círculo interior pasa por ellas), con una holgura mínima.
+ */
+export function ringCenter() {
+  const ri = ringInnerRadius();
+  return [LUG.x, LUG.barTop - Math.sqrt(ri * ri - LUG.finHalf * LUG.finHalf) - mm(0.04), LUG.finZ];
+}
+
+/**
+ * Llavero vertical: de la anilla cuelga una anilla de salto y de ella una cadena de `CHAIN_LINKS`
+ * eslabones. Los aros de la cadena (0 = esa anilla de salto, 1.. = eslabones) alternan de cara a la
+ * cámara y de canto; los charms cuelgan, cada uno con su anilla de salto, de los eslabones de canto
+ * (índices impares), a la izquierda (`side` -1) o a la derecha (1), escalonados como en un llavero
+ * de bolso: los dados arriba, la estrella y la bola 8 en medio y, al final de la cadena, tras un
+ * tramo libre, el destello y las cuentas. Cada pareja junta dos charms anchos o dos estrechos:
+ * dos anchos no caben uno delante del otro y se reparten a los lados; uno estrecho (las cuentas)
+ * junto a uno ancho se iba detrás de la cadena y quedaba tapado. El destello, plano, se enganchaba
+ * en los eslabones si colgaba junto a la cadena; por eso va al final.
+ *
+ * El conjunto cuelga ~4 cm bajo el centro de la anilla (hasta y ≈ -0,79 en reposo): el suelo del
+ * estudio está más abajo (ContactShadow.jsx) y el zoom hacia fuera lo encuadra entero (rig.js).
+ */
+export const CHAIN_LINKS = 7;
+export const DANGLES = [
+  { charm: "d20", loop: 1, side: -1 },
+  { charm: "d6", loop: 1, side: 1 },
+  { charm: "puffyStar", loop: 3, side: -1 },
+  { charm: "eightBall", loop: 3, side: 1 },
+  { charm: "sparkle", loop: 7, side: -1 },
+  { charm: "beadStick", loop: 7, side: 1 },
+];

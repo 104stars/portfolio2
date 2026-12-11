@@ -8,7 +8,7 @@
 // - Fresnel: la luz del LCD atraviesa el vidrio (1 - F) y el panel pierde algo de brillo en ángulo.
 //
 // La pantalla se crea antes de cargar el GLB: los mapas empiezan con texturas neutras y se
-// rellenan con layer.setMaps() (src/scene/psp.js lo hace desde onBeforeRender de la malla Screen,
+// rellenan con layer.setMaps() (src/scene/psp/loadPsp.js lo hace desde onBeforeRender de la malla Screen,
 // sin depender de singletons de módulo).
 import * as THREE from "three/webgpu";
 import {

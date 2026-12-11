@@ -10,7 +10,7 @@
 // Un valor saturado (G = 1) es una zona rugosa de verdad (rejilla del altavoz, ranuras) -> 1.
 //
 // Color: el atlas negro y el blanco (variante del GLB) se muestrean siempre y se mezclan con
-// `whiteness` (src/scene/colorway.js). Las dos texturas se suben a la GPU al compilar, así que
+// `whiteness` (src/scene/psp/colorway.js). Las dos texturas se suben a la GPU al compilar, así que
 // cambiar de color no cuesta nada. El barniz y el desgaste son los mismos en las dos carcasas.
 import { clamp, float, length, max, mix, normalMap, smoothstep, step, texture, uniform, uv, vec3 } from "three/tsl";
 

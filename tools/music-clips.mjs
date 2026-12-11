@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { parseStart } from "../src/audio/parse-start.js";
+import { parseStart } from "../src/content/parse-start.js";
 
 const run = promisify(execFile);
 const AUDIO_FILE = /\.(mp3|m4a|aac|flac|wav|ogg|opus|webm|mp4)$/i;

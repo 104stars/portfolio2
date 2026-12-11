@@ -1,8 +1,8 @@
 # Portafolio PSP — Alejandro Lasso
 
-Portafolio dentro de una PSP 3D. Three.js r187 con **WebGPU** (respaldo WebGL 2 automático) y
-materiales de nodos **TSL**. La pantalla es interactiva y tiene una interfaz de barra cruzada
-(categorías en horizontal, elementos en vertical).
+Portafolio dentro de una PSP 3D. **React** + **React Three Fiber** sobre Three.js r187 con
+**WebGPU** (respaldo WebGL 2 automático) y materiales de nodos **TSL**. La pantalla es interactiva
+y tiene una interfaz de barra cruzada (categorías en horizontal, elementos en vertical).
 
 ```bash
 npm install
@@ -28,31 +28,64 @@ Arrastrar fuera de los botones gira el PSP; al soltar vuelve al frente con un mu
 
 ```
 src/
-  content/portfolio.js   ← contenido (perfil, proyectos, habilidades). Edítalo aquí.
-  content/music.json     ← canciones de la sección Música (con esquema para el IDE)
-  audio/music.js         ← reproductor de fragmentos + visualizador (Web Audio)
-  screen/ui/xmb.js       ← interfaz de la pantalla (canvas 2D 480x272 lógicos)
-  screen/ui/icons.js     ← iconos vectoriales propios
-  screen/screenMaterial.js ← material TSL de la pantalla (fondo + ondas + UI + LCD + vidrio)
-  shaders/               ← funciones TSL reutilizables. Agrega aquí las nuevas.
-    xmb.js, lcd.js       ← fondo/ondas del menú y rejilla LCD
-    wear-plastic.js      ← plástico lacado con desgaste (huellas, grasa, rayas en el barniz)
-    material-glass.js    ← vidrio de la pantalla (huellas, polvo, paralaje, Fresnel)
-    post-grade.js        ← viñeta y grano
-  scene/stage.js         ← escena, cámara, sombra de contacto, post-proceso (bloom MRT emisivo)
-  scene/lighting-studio.js ← estudio de cajas de luz horneado a PMREM (STUDIO + bakeStudio)
-  scene/psp.js           ← carga del GLB + materiales TSL del cuerpo y del vidrio
-  scene/colorway.js      ← color de la carcasa (negro / blanco) y su animación de cambio
-  ui/controlsMenu.js     ← menú desplegable de controles (tecla ?)
-  scene/buttons.js       ← botones que se hunden (muelles) + auto-repetición
-  scene/rig.js           ← intro, flotación, paralaje, arrastre y zoom
-  input/input.js         ← teclado y Gamepad API
-  audio/sfx.js           ← sonidos sintetizados con Web Audio
+  main.jsx, App.jsx        ← entrada y composición de la página (escena + overlays del DOM)
+  content/                 ← contenido editable
+    portfolio.js           ← perfil, proyectos, habilidades y créditos. Edítalo aquí.
+    music.json             ← canciones de la sección Música (con esquema para el IDE)
+    tracks.js, parse-start.js ← lectura de music.json (también la usa tools/music-clips.mjs)
+    controls.js            ← chuleta del menú «Controles»
+  config/                  ← constantes ajustables: temas y brillo (screen.js), teclas y mando (input.js)
+  state/                   ← stores de zustand
+    settings.js            ← ajustes persistentes (localStorage)
+    app.js                 ← carga, arranque, interfaz oculta, cursor, anuncios, resolución
+  components/              ← overlays del DOM: Loader, Brand, controls/ (ControlsMenu), CreditsMenu,
+                             Announcer, AccessibleContent
+  hooks/                   ← useDisclosure (desplegables), useBodyClasses
+  audio/                   ← SoundProvider (contexto), sfx.js (Web Audio), music.js (reproductor),
+                             MusicPlayback (lo avanza cada fotograma)
+  input/                   ← input.js (teclado y Gamepad API) + useInput
+  utils/                   ← animación (anim.js), color, movimiento reducido, recursos para Suspense
+  scene/                   ← escena 3D (React Three Fiber)
+    Scene.jsx              ← <Canvas> con WebGPURenderer
+    Experience.jsx         ← contenido del lienzo
+    frame.js, FrameLoop.jsx ← orden de los sistemas en cada fotograma (FRAME), reloj y rendimiento
+    SceneWarmup.jsx        ← compila los shaders antes de quitar la carga
+    stage/                 ← escenario: tono, encuadre de cámara, fondo, estudio de luces
+                             (lighting-studio.js, PMREM), luces, sombra de contacto y post-proceso
+                             (bloom MRT emisivo); context.js reúne lo que comparten
+    psp/                   ← el PSP: Psp.jsx (monta sus sistemas), loadPsp.js (GLB + materiales TSL),
+                             rig.js (intro, flotación, arrastre, zoom), buttons.js (muelles y
+                             repetición), colorway.js (negro / blanco), actions.js (qué hace cada
+                             botón), usePointerControls.js (ratón y táctil), useDevHandle.js
+  screen/                  ← la pantalla del PSP
+    screen.js              ← interfaz + textura + material; anima sus uniforms
+    ScreenProvider.jsx     ← la crea y la comparte dentro del lienzo
+    labels.js              ← textos de Ajustes e Información del sistema
+    material.js            ← material TSL (fondo + ondas + UI + LCD + vidrio)
+    ui/xmb.js              ← controlador de la interfaz (canvas 2D 480x272 lógicos)
+    ui/categories.js       ← secciones y elementos del menú
+    ui/views/              ← una función de dibujo por vista (menú, detalle, reproductor…)
+    ui/painter.js, layout.js, format.js, images.js, icons.js, glyphs.js ← primitivas, medidas,
+                             formatos, imágenes e iconos
+  shaders/                 ← funciones TSL reutilizables. Agrega aquí las nuevas.
+    xmb.js, lcd.js         ← fondo/ondas del menú y rejilla LCD
+    wear-plastic.js        ← plástico lacado con desgaste (huellas, grasa, rayas en el barniz)
+    material-glass.js      ← vidrio de la pantalla (huellas, polvo, paralaje, Fresnel)
+    post-grade.js          ← viñeta y grano
+  styles/                  ← CSS por partes (index.css las importa en orden)
 tools/
   blender/prepare_psp.py ← prepara el modelo en Blender (modo background)
   blender/make_white.py  ← copia blanca del modelo (repinta el atlas de color)
   optimize-model.mjs     ← Meshopt + WebP
 ```
+
+Nombres de archivo: `PascalCase.jsx` para los componentes de React; el resto de módulos (clases,
+hooks, utilidades) en minúsculas o camelCase.
+
+En desarrollo, `window.__psp` da acceso a la escena desde la consola: `renderer`, `scene`,
+`camera`, `stage` (con `stage.fx` para bloom, viñeta y grano y `stage.lights`), `rig`, `xmb`,
+`screen`, `psp`, `buttons`, `music` y `settings` (el store de zustand: `settings.getState()`).
+`__psp.step(segundos, fps)` avanza fotogramas a mano.
 
 ## Sección Música
 
@@ -154,11 +187,11 @@ Si Blender está en otra ruta: `BLENDER_PATH="C:/ruta/blender.exe" npm run model
 - La pantalla (`createScreenMaterial`) expone uniforms: `time`, `power`, `brightness`, `waves`,
   `flash`, `top`, `bottom`, `exposure`. Para un efecto nuevo, crea una `Fn` en `src/shaders/` y
   compónla en `screenColor`.
-- El cuerpo es un `MeshPhysicalNodeMaterial` (`PSP_Body_TSL` en `scene/psp.js`) construido con
+- El cuerpo es un `MeshPhysicalNodeMaterial` (`PSP_Body_TSL` en `scene/psp/loadPsp.js`) construido con
   `plasticSurface()` de `shaders/wear-plastic.js`: pintura negra bajo un barniz cuya rugosidad sale
   del mapa de desgaste. Ajustes en caliente: `material.userData.wear` (`smudge`, `polish`, `edge`…).
 - Color de la carcasa (*Ajustes → Color de la consola*): el shader muestrea los atlas negro y
-  blanco y los mezcla con `whiteness` (`scene/colorway.js`). Cambiar de color solo mueve
+  blanco y los mezcla con `whiteness` (`scene/psp/colorway.js`). Cambiar de color solo mueve
   uniforms: no hay cambio de material, ni compilación de pipelines, ni subida de texturas.
   La transición («pintura de luz», 1,5 s) es estática, la consola no se mueve:
   - La pintura nueva brota del marco de la pantalla, cubre el frente y termina doblando los
@@ -174,9 +207,9 @@ Si Blender está en otra ruta: `BLENDER_PATH="C:/ruta/blender.exe" npm run model
 - El vidrio de la pantalla es el clearcoat del material de la pantalla
   (`shaders/material-glass.js`); su fuerza de reflejo es el uniform `wear.reflection`
   (`envMapIntensity` no afecta a `scene.environment` en NodeMaterial).
-- La iluminación se ajusta en `scene/lighting-studio.js` (`STUDIO`); en caliente:
+- La iluminación se ajusta en `scene/stage/lighting-studio.js` (`STUDIO`); en caliente:
   modifica `stage.studio` y llama a `stage.rebakeEnvironment()`.
-- Post-proceso en `scene/stage.js`: `RenderPipeline` + `pass()` con MRT (`output`, `emissive`);
+- Post-proceso en `scene/stage/PostProcessing.jsx`: `RenderPipeline` + `pass()` con MRT (`output`, `emissive`);
   el bloom solo toma lo emisivo.
 
 ## Créditos
