@@ -51,13 +51,21 @@ async function cut(src, out, start, duration) {
   const { stderr } = await run("ffmpeg", measure, { maxBuffer: 1e7 });
   const lufs = Number(/"input_i"\s*:\s*"(-?[\d.]+)"/.exec(stderr)?.[1]);
   const gain = Number.isFinite(lufs) ? Math.min(MAX_BOOST, TARGET_LUFS - lufs) : 0;
-  const part = `${out}.part`;
-  await run("ffmpeg", [
-    ...quiet, "-loglevel", "error", "-y", ...range, "-map_metadata", "-1",
-    "-af", `volume=${gain.toFixed(2)}dB,alimiter=limit=0.84:level=false`,
-    "-ar", "44100", "-ac", "2", "-c:a", "libmp3lame", "-q:a", "2", "-f", "mp3", part,
-  ]);
-  fs.renameSync(part, out);
+  // Temporal propio de cada proceso: con dos servidores abiertos (o dev + build) todos recortan
+  // al guardar el JSON y no deben escribir en el mismo archivo.
+  const part = `${out}.${process.pid}.part`;
+  try {
+    await run("ffmpeg", [
+      ...quiet, "-loglevel", "error", "-y", ...range, "-map_metadata", "-1",
+      "-af", `volume=${gain.toFixed(2)}dB,alimiter=limit=0.84:level=false`,
+      "-ar", "44100", "-ac", "2", "-c:a", "libmp3lame", "-q:a", "2", "-f", "mp3", part,
+    ]);
+    fs.renameSync(part, out);
+  } catch (err) {
+    if (!fs.existsSync(out)) throw err; // si otro proceso ya dejó este recorte, vale el suyo
+  } finally {
+    fs.rmSync(part, { force: true });
+  }
 }
 
 export default function musicClips() {

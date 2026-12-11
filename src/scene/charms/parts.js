@@ -63,7 +63,7 @@ function loopPart(name, { innerW, innerL = innerW, wire }) {
     hang: (x) => [x, -(innerL - innerW) / 2 - Math.sqrt(Math.max(ri * ri - x * x, 0)), 0],
     mass: grams(wireVolume(length, wire), DENSITY.steel),
     colliders: [loopCollider(innerW, innerL, wire)],
-    build: (m) => mesh(loopGeometry({ innerW, innerL, wire, samples: 36, sides: 10 }), m.steel),
+    build: (m) => mesh(loopGeometry({ innerW, innerL, wire, samples: 40, sides: 14 }), m.steel),
   };
 }
 
@@ -83,8 +83,9 @@ export const createChainLink = () => loopPart("link", CHAIN_LINK);
  * eje X, en el plano YZ. Su colisionador es un collar de cápsulas sobre la línea media.
  */
 export function createSplitRing({ R, radial, axial }) {
-  const segs = 18;
-  const radius = Math.max(radial, axial * 2) / 2;
+  // Cápsulas a lo largo del alambre, con el grosor radial (el que toca la barra del agujero).
+  const segs = 24;
+  const radius = radial / 2;
   const colliders = [];
   for (let i = 0; i < segs; i++) {
     const a0 = (i / segs) * Math.PI * 2;
@@ -97,7 +98,7 @@ export function createSplitRing({ R, radial, axial }) {
     name: "splitRing",
     mass: grams(2 * Math.PI * R * radial * axial * 2, DENSITY.steel),
     colliders,
-    build: (m) => mesh(splitRingGeometry({ R, radial, axial, phase: 0.9 }), m.steelRing),
+    build: (m) => mesh(splitRingGeometry({ R, radial, axial, phase: 0.9, samples: 200, sides: 24 }), m.steelRing),
   };
 }
 
@@ -116,25 +117,6 @@ function pointsOf(geometry, keep = () => true) {
     if (keep(x, y, z)) out.push(x, y, z);
   }
   return out;
-}
-
-/** Cascos convexos por sectores angulares alrededor de Z (para estrellas: cada brazo es convexo). */
-function sectorHulls(geometry, sectors, offset) {
-  const hulls = [];
-  const width = (Math.PI * 2) / sectors;
-  for (let s = 0; s < sectors; s++) {
-    const mid = offset + s * width;
-    const pts = pointsOf(geometry, (x, y) => {
-      if (Math.hypot(x, y) < 1e-6) return true;
-      let d = Math.atan2(y, x) - mid;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      return Math.abs(d) <= width / 2 + 1e-3;
-    });
-    // el centro siempre entra, para que los brazos se solapen y no quede un hueco entre ellos
-    pts.push(0, 0, 0);
-    hulls.push({ type: "hull", points: pts });
-  }
-  return hulls;
 }
 
 /** Bola 8 de resina negra con su armella. */
@@ -226,7 +208,17 @@ function sparkle() {
     name: "sparkle",
     top: cy + inner / 2,
     mass: grams(area * thickness, DENSITY.zinc),
-    colliders: sectorHulls(geometry, 4, 0),
+    // Dos cascos convexos en cruz (puntas de arriba y abajo; puntas de los lados), que se cortan
+    // en esquinas abiertas de 90° en las muescas.
+    // - Con un casco por punta (cuñas que llegan al centro), la cuenta y el alfiler de su pareja se
+    //   metían en una muesca entre dos cuñas en los tirones; cada una los empujaba contra la otra y
+    //   se quedaban dentro hasta 3 mm.
+    // - Con un solo casco (el rombo de las puntas) el destello es ancho y su pareja, estrecha, se
+    //   colgaba detrás de él en vez de a su lado, apretada contra su cara por el tope de la rótula.
+    colliders: [
+      { type: "hull", points: pointsOf(geometry, (x, y) => Math.abs(y) * ax >= Math.abs(x) * ay - 1e-6) },
+      { type: "hull", points: pointsOf(geometry, (x, y) => Math.abs(y) * ax <= Math.abs(x) * ay + 1e-6) },
+    ],
     height: cy + inner / 2 + ay,
     build: (m) => {
       const g = new Group();
@@ -302,3 +294,31 @@ function beadStick() {
 
 /** Charms disponibles por nombre. */
 export const CHARMS = { eightBall, d6: clearD6, d20: frostedD20, sparkle, puffyStar, beadStick };
+
+/**
+ * Charm `name` con su anilla de salto, como una sola pieza. La anilla queda en el plano XY del
+ * charm (perpendicular a su argolla, que está en YZ) y cuelga del eslabón por su interior
+ * superior: ese es el nuevo `top`.
+ *
+ * En la física van juntas a propósito: la anilla de salto real pesa 0,01 g, 40 veces menos que un
+ * dado, y como cuerpo aparte entre el eslabón y el charm hacía que el solver no convergiera (el
+ * charm temblaba en reposo). La anilla no tiene colisionador: rodea el eslabón y la argolla.
+ */
+export function createCharm(name) {
+  const charm = CHARMS[name]();
+  const jump = createJumpRing();
+  const lift = JUMP_RING.innerW;
+  return {
+    ...charm,
+    top: charm.top + lift,
+    height: charm.height + lift,
+    mass: charm.mass + jump.mass,
+    build: (m) => {
+      const g = new Group();
+      const ring = jump.build(m);
+      ring.position.y = charm.top + lift / 2;
+      g.add(charm.build(m), ring);
+      return g;
+    },
+  };
+}

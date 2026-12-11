@@ -16,17 +16,25 @@ export const LUG = {
   /** Plano medio de la pestaña y medio grosor. */
   finZ: 0.0058,
   finHalf: 0.0297,
+  /** Alto de la barra, medio largo de la ranura (a lo largo de X) y alto de la ranura. */
+  barHeight: mm(2),
+  slotHalf: mm(4.25),
+  slotHeight: mm(3.6),
 };
 
-/** Anilla partida de 11,6 mm: alambre plano de 0,75 x 0,48 mm, dos vueltas. */
-export const SPLIT_RING = { R: mm(5.425), radial: mm(0.75), axial: mm(0.48) };
+/** Centro de la barra del agujero (espacio del modelo). */
+export const barCenter = () => [LUG.x, LUG.barTop - LUG.barHeight / 2, LUG.finZ];
+
+/** Anilla partida de 9,75 mm: alambre plano de 0,75 x 0,48 mm, dos vueltas. */
+export const SPLIT_RING = { R: mm(4.5), radial: mm(0.75), axial: mm(0.48) };
 
 /** Radio interior de la anilla principal. */
 export const ringInnerRadius = () => SPLIT_RING.R - SPLIT_RING.radial / 2;
 
 /**
- * Centro de la anilla en el espacio del modelo: cuelga apoyada en las dos esquinas superiores de
- * la barra (su círculo interior pasa por ellas), con una holgura mínima.
+ * Centro inicial de la anilla en el espacio del modelo: colgando apoyada en las dos esquinas
+ * superiores de la barra (su círculo interior pasa por ellas), con una holgura mínima. Luego se
+ * mueve libre alrededor de la barra.
  */
 export function ringCenter() {
   const ri = ringInnerRadius();

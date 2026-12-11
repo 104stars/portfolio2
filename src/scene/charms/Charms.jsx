@@ -33,21 +33,16 @@ function createCharms(RAPIER, psp, pivot) {
   const materials = createCharmMaterials();
   const group = new THREE.Group();
   group.name = "Charms";
-  const views = physics.items.map(({ part, body }) => {
+  const objects = physics.items.map(({ part }) => {
     const object = part.build(materials);
     object.name = part.name;
     group.add(object);
-    return { object, body };
+    return object;
   });
 
-  const sync = () => {
-    for (const { object, body } of views) {
-      const t = body.translation();
-      const r = body.rotation();
-      object.position.set(t.x, t.y, t.z);
-      object.quaternion.set(r.x, r.y, r.z, r.w);
-    }
-  };
+  // Cada pieza en la pose que da la física para la consola en su pose de este fotograma (paso fijo
+  // interpolado): así el llavero va pegado al agujero aunque la simulación avance a otro ritmo.
+  const sync = () => objects.forEach((object, k) => physics.poseOf(k, pose, object.position, object.quaternion));
   sync();
 
   return {
@@ -72,17 +67,21 @@ function createCharms(RAPIER, psp, pivot) {
  */
 export function Charms({ psp, rig }) {
   const RAPIER = use(loadRapier());
-  const [charms] = useState(() => createCharms(RAPIER, psp, rig.pivot));
+  // Se crea en el efecto (no en el estado) para que cada montaje tenga su propio mundo: al recargar
+  // en caliente React desmonta y vuelve a montar, y un mundo ya liberado no se puede reutilizar.
+  const [charms, setCharms] = useState(null);
 
-  useTick((dt) => charms.update(dt), FRAME.charms);
+  useTick((dt) => charms?.update(dt), FRAME.charms);
 
   useEffect(() => {
-    if (import.meta.env.DEV) window.__pspCharms = charms;
+    const created = createCharms(RAPIER, psp, rig.pivot);
+    setCharms(created);
+    if (import.meta.env.DEV) window.__pspCharms = created;
     return () => {
-      charms.dispose();
-      if (import.meta.env.DEV) delete window.__pspCharms;
+      created.dispose();
+      if (import.meta.env.DEV && window.__pspCharms === created) delete window.__pspCharms;
     };
-  }, [charms]);
+  }, [RAPIER, psp, rig]);
 
-  return <primitive object={charms.group} />;
+  return charms && <primitive object={charms.group} />;
 }

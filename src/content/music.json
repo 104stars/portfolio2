@@ -8,8 +8,7 @@
       "year": 2019,
       "cover": "/music/covers/a-beacon-school-its-late.webp",
       "audio": "/music/previews/a-beacon-school-its-late.mp3",
-      "start": 78
-      ,
+      "start": 78.6,
       "duration": 30
     },
     {
@@ -29,7 +28,7 @@
       "year": 2023,
       "cover": "/music/covers/2hollis-blackbirds.webp",
       "audio": "/music/previews/2hollis-blackbirds.mp3",
-      "start": 117,
+      "start": 117.4,
       "duration": 30
     },
     {
@@ -50,7 +49,7 @@
       "cover": "/music/covers/crystal-castles-not-in-love.webp",
       "audio": "/music/previews/crystal-castles-not-in-love.mp3",
       "source": "not in love.mp3",
-      "start": 108,
+      "start": 111.8,
       "duration": 30
     },
     {

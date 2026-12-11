@@ -71,8 +71,10 @@ export function createCharmMaterials() {
 
   // Metales: cromo de joyería (muy reflectante) y acero de los herrajes, algo más mate.
   const chrome = physical({ name: "Charm_Chrome", color: linear("#efede8"), metalness: 1, roughness: 0.09 });
-  const steel = physical({ name: "Charm_Steel", color: linear("#e3e1db"), metalness: 1, roughness: 0.17 });
-  const steelRing = physical({ name: "Charm_SplitRing", color: linear("#dcdad4"), metalness: 1, roughness: 0.2 });
+  // Acero inoxidable pulido de las anillas y la cadena: reflejo casi de espejo (no más liso: en
+  // alambres de 0,5 mm un reflejo perfecto parpadea al moverse).
+  const steel = physical({ name: "Charm_Steel", color: linear("#f2f0ec"), metalness: 1, roughness: 0.055 });
+  const steelRing = physical({ name: "Charm_SplitRing", color: linear("#efede8"), metalness: 1, roughness: 0.065 });
 
   // Bola 8: resina negra con barniz grueso y la calcomanía.
   const eightBall = physical({
