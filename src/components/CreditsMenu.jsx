@@ -38,6 +38,13 @@ export function CreditsMenu() {
               <ExternalLink href={credits.licenseUrl}>{credits.license}</ExternalLink>
             </dd>
           </div>
+          <div className="credits__row">
+            <dt>Juego</dt>
+            <dd>
+              DOOM © id Software (GPL-2.0), en WebAssembly por{" "}
+              <ExternalLink href="https://github.com/diekmann/wasm-fizzbuzz">Cornelius Diekmann</ExternalLink>
+            </dd>
+          </div>
         </dl>
       </div>
     </footer>

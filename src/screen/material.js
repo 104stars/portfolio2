@@ -20,8 +20,18 @@ import { ROOM } from "./ui/layout.js";
 /** Resolución del panel LCD (la interfaz se dibuja a esta resolución lógica). */
 export const LCD_RES = { x: 480, y: 272 };
 
-/** `modelTexture`: render del modelo 3D (screen/room.js), que ocupa el recuadro ROOM. */
-export function createScreenMaterial(uiTexture, modelTexture) {
+/** Recuadro del juego dentro del panel: DOOM (640x400, 16:10) a toda la altura y centrado. */
+const GAME_RECT = (() => {
+  const w = LCD_RES.y * (640 / 400);
+  return { x: (LCD_RES.x - w) / 2, y: 0, w, h: LCD_RES.y };
+})();
+
+/**
+ * `modelTexture`: render del modelo 3D (screen/room.js), que ocupa el recuadro ROOM.
+ * `gameTexture`: fotograma del juego en marcha (game/doom.js); se ve en lugar del fondo cuando
+ * `uniforms.game` vale 1 y pasa por el mismo panel TFT, retroiluminación y vidrio que la interfaz.
+ */
+export function createScreenMaterial(uiTexture, modelTexture, gameTexture) {
   const uniforms = {
     time: uniform(0),
     power: uniform(0), // 0 = apagada, 1 = encendida
@@ -33,6 +43,7 @@ export function createScreenMaterial(uiTexture, modelTexture) {
     pulse: uniform(0), // energía de graves de la música (0..1): late con las ondas
     bottom: uniform(new THREE.Color("#0a2a8c")),
     model: uniform(0), // visibilidad del modelo 3D (0..1)
+    game: uniform(0), // 1 = el juego sustituye al fondo (0..1)
   };
 
   const aspect = float(LCD_RES.x / LCD_RES.y);
@@ -49,7 +60,12 @@ export function createScreenMaterial(uiTexture, modelTexture) {
     // Modelo 3D: va sobre el fondo y bajo la interfaz (color premultiplicado, fondo transparente).
     const modelUV = st.mul(vec2(LCD_RES.x, LCD_RES.y)).sub(vec2(ROOM.x, ROOM.y)).div(vec2(ROOM.w, ROOM.h));
     const model = texture(modelTexture, modelUV).mul(insideDisplay(modelUV)).mul(uniforms.model);
-    const behind = bg.mul(model.a.oneMinus()).add(model.rgb);
+    const menu = bg.mul(model.a.oneMinus()).add(model.rgb);
+
+    // Juego: letterbox negro alrededor del recuadro (insideDisplay vale 0 fuera de 0..1).
+    const gameUV = st.mul(vec2(LCD_RES.x, LCD_RES.y)).sub(vec2(GAME_RECT.x, GAME_RECT.y)).div(vec2(GAME_RECT.w, GAME_RECT.h));
+    const game = texture(gameTexture, gameUV).rgb.mul(insideDisplay(gameUV));
+    const behind = mix(menu, game, uniforms.game);
 
     const ui = texture(uiTexture, st);
     const composed = behind.mul(ui.a.oneMinus()).add(ui.rgb);

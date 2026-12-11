@@ -24,6 +24,9 @@ export const useAppState = create((set, get) => ({
   /** Arrastrando la consola. */
   dragging: false,
 
+  /** Juego que se está jugando en la pantalla (`id` de src/content/games.js) o null. */
+  game: null,
+
   /** Último anuncio para lectores de pantalla (`id` distingue dos anuncios iguales seguidos). */
   announcement: { text: "", id: 0 },
 
@@ -37,6 +40,8 @@ export const useAppState = create((set, get) => ({
     set({ failed: true, label: "No se pudo iniciar el visor 3D" });
   },
   setReady: () => set({ ready: true }),
+  openGame: (id) => set({ game: id }),
+  closeGame: () => set({ game: null }),
   toggleClean: () => set((s) => ({ clean: !s.clean })),
   setHover: (hover) => get().hover !== hover && set({ hover }),
   setDragging: (dragging) => get().dragging !== dragging && set({ dragging }),

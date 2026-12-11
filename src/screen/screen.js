@@ -6,6 +6,8 @@
 // de la pintura lo usan) y también su encendido (escala el bloom).
 import * as THREE from "three/webgpu";
 import { BRIGHTNESS, THEMES } from "../config/screen.js";
+import { Doom } from "../game/doom.js";
+import { useAppState } from "../state/app.js";
 import { useSettings } from "../state/settings.js";
 import { clamp, damp, easeOutCubic } from "../utils/anim.js";
 import { REDUCED_MOTION } from "../utils/motion.js";
@@ -45,7 +47,9 @@ export class Screen {
 
     /** Modelo 3D que se ve en el detalle de algunas habilidades. */
     this.room = new RoomPreview(renderer, scale);
-    const { material, uniforms } = createScreenMaterial(texture, this.room.texture);
+    /** DOOM (WebAssembly): se carga la primera vez que se abre y se pausa al salir. */
+    this.doom = new Doom();
+    const { material, uniforms } = createScreenMaterial(texture, this.room.texture, this.doom.texture);
     this.material = material;
     this.uniforms = uniforms;
 
@@ -109,6 +113,7 @@ export class Screen {
     stage.themeColor.value.copy(u.top.value);
     stage.screenPower.value = this.power;
     this.#updateModel(dt);
+    this.#updateGame(dt);
 
     if (xmb.update(dt)) {
       xmb.draw();
@@ -130,6 +135,17 @@ export class Screen {
     u.model.value = open && room.state === "ready" ? xmb.detailF * easeOutCubic(xmb.swap) : 0;
     if (open) room.render(dt);
     else room.rewind();
+  }
+
+  /** Juego en marcha: lo carga la primera vez, avanza un paso por fotograma y se muestra en el shader. */
+  #updateGame(dt) {
+    const { doom, xmb, uniforms: u } = this;
+    const playing = useAppState.getState().game === "doom";
+    if (playing && doom.state === "idle") doom.load();
+    xmb.setGame(playing, doom.state);
+    u.game.value = damp(u.game.value, playing && doom.ready ? 1 : 0, 12, dt);
+    if (playing) doom.step();
+    else doom.releaseAll(); // al salir no se queda ninguna tecla pulsada dentro del juego
   }
 
   #setThemeTargets() {

@@ -83,6 +83,11 @@ export function createConsoleActions({ screen, rig, colorway, sfx }) {
   return {
     onAction(action) {
       sfx.unlock();
+      // Jugando, los botones son del juego (Psp.jsx los reenvía a DOOM); solo HOME sale.
+      if (app().game) {
+        if (action === "home") app().closeGame();
+        return;
+      }
       BUTTONS[action]?.();
     },
 
@@ -96,6 +101,9 @@ export function createConsoleActions({ screen, rig, colorway, sfx }) {
           break;
         case "open":
           window.open(payload, "_blank", "noopener");
+          break;
+        case "game":
+          app().openGame(payload);
           break;
         case "announce":
           app().announce(payload);

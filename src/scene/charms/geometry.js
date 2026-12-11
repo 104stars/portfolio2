@@ -384,11 +384,17 @@ export function d20Geometry(circumradius, bevel = 0.11) {
 }
 
 /**
- * Destello de cuatro puntas (✦) facetado: contorno cóncavo tipo superelipse (`p` < 1), una arista
- * viva de la punta al centro en cada brazo y un canto fino alrededor. Brazos de `ax` (X) y `ay`
- * (Y) de largo desde el centro; `h` es la altura del vértice central por cada lado.
+ * Destello de cuatro puntas (✦) de metal pulido: contorno muy cóncavo tipo astroide (`p` < 1, más
+ * cerrado cuanto menor) con puntas largas y finas, abombado hacia el centro como una almohadilla
+ * (`h` es la altura del centro por cada lado, `edge` la del canto) y con una arista viva de la
+ * punta al centro en cada brazo y un valle en cada cintura. Brazos de `ax` (X) y `ay` (Y) de
+ * largo desde el centro.
+ *
+ * La superficie son `rings` anillos concéntricos del contorno escalado, con el perfil
+ * z = edge + (h - edge)·(1 - s^dome) según la fracción radial `s`; las normales se suavizan
+ * dentro de cada medio brazo y se cortan en las puntas y en las cinturas.
  */
-export function sparkleGeometry({ ax, ay, h, edge, p = 0.8, perQuarter = 28 }) {
+export function sparkleGeometry({ ax, ay, h, edge, p = 0.55, perQuarter = 28, rings = 7, dome = 1.7 }) {
   const e = 2 / p;
   const outline = [];
   const N = perQuarter * 4;
@@ -404,55 +410,62 @@ export function sparkleGeometry({ ax, ay, h, edge, p = 0.8, perQuarter = 28 }) {
     pos.push(v.x, v.y, v.z);
     nor.push(n.x, n.y, n.z);
   };
-  // caras superior e inferior: abanico desde el vértice, sombreado suave dentro de cada medio
-  // brazo y corte en las aristas (puntas) y valles (cinturas).
   const half = perQuarter / 2;
+  const sectionOf = (i) => Math.floor(i / half);
+  // radio y altura de cada anillo (0 = centro, rings = contorno)
+  const frac = (k) => k / rings;
+  const zAt = (side, k) => side * (edge + (h - edge) * (1 - frac(k) ** dome));
+  const vert = (side, k, i) => {
+    const o = outline[i % N];
+    const s = frac(k);
+    return new Vector3(o.x * s, o.y * s, zAt(side, k));
+  };
   for (const side of [1, -1]) {
-    const apex = new Vector3(0, 0, side * h);
-    const rim = outline.map((o) => new Vector3(o.x, o.y, side * edge));
-    const triN = (i) => {
-      const a = rim[i];
-      const b = rim[(i + 1) % N];
-      const n = new Vector3().subVectors(a, apex).cross(new Vector3().subVectors(b, apex)).normalize();
-      return side > 0 ? n : n.negate();
-    };
-    const tn = outline.map((_, i) => triN(i));
-    const sectionOf = (i) => Math.floor(i / half);
-    const vertexN = (i, sec) => {
-      // promedio de los triángulos vecinos de la misma sección
-      const prev = (i - 1 + N) % N;
-      const list = [];
-      if (sectionOf(prev) === sec) list.push(tn[prev]);
-      if (sectionOf(i % N) === sec) list.push(tn[i % N]);
-      return list.reduce((s, n) => s.add(n), new Vector3()).normalize();
-    };
-    for (let i = 0; i < N; i++) {
-      const sec = sectionOf(i);
-      const j = (i + 1) % N;
-      const na = vertexN(i, sec);
-      const nb = vertexN(j === 0 ? N : j, sec);
-      const nApex = tn[i];
-      if (side > 0) {
-        push(apex, nApex);
-        push(rim[i], na);
-        push(rim[j], nb);
-      } else {
-        push(apex, nApex);
-        push(rim[j], nb);
-        push(rim[i], na);
+    // normal de cada celda (k, i) de la malla, acumulada por vértice y sección
+    const acc = new Map();
+    const key = (k, i, sec) => (k === 0 ? `0_${sec}` : `${k}_${i % N}_${sec}`);
+    const cells = [];
+    for (let k = 0; k < rings; k++) {
+      for (let i = 0; i < N; i++) {
+        const sec = sectionOf(i);
+        const a = vert(side, k, i);
+        const b = vert(side, k, i + 1);
+        const c = vert(side, k + 1, i + 1);
+        const d = vert(side, k + 1, i);
+        // triángulos hacia fuera: (a, d, c) y (a, c, b) si k > 0; en el centro solo (a, d, c)
+        const tris = k === 0 ? [[a, d, c, [0, i], [1, i], [1, i + 1]]] : [
+          [a, d, c, [k, i], [k + 1, i], [k + 1, i + 1]],
+          [a, c, b, [k, i], [k + 1, i + 1], [k, i + 1]],
+        ];
+        for (const [v0, v1, v2, i0, i1, i2] of tris) {
+          const n = new Vector3().subVectors(v1, v0).cross(new Vector3().subVectors(v2, v0));
+          if (side < 0) n.negate();
+          cells.push({ v: [v0, v1, v2], idx: [i0, i1, i2], sec });
+          for (const [kk, ii] of [i0, i1, i2]) {
+            const kk2 = key(kk, ii, sec);
+            acc.set(kk2, (acc.get(kk2) ?? new Vector3()).add(n));
+          }
+        }
+      }
+    }
+    for (const { v, idx, sec } of cells) {
+      const order = side > 0 ? [0, 1, 2] : [0, 2, 1];
+      for (const o of order) {
+        const [kk, ii] = idx[o];
+        push(v[o], acc.get(key(kk, ii, sec)).clone().normalize());
       }
     }
   }
   // canto
+  const out = (k) => {
+    const prev = outline[(k - 1 + N) % N];
+    const next = outline[(k + 1) % N];
+    return new Vector3(next.y - prev.y, -(next.x - prev.x), 0).normalize();
+  };
   for (let i = 0; i < N; i++) {
     const j = (i + 1) % N;
     const a = outline[i];
     const b = outline[j];
-    const out = (k) => {
-      const prev = outline[(k - 1 + N) % N];
-      const next = outline[(k + 1) % N];
-      return new Vector3(next.y - prev.y, -(next.x - prev.x), 0).normalize();
-    };
     const na = out(i);
     const nb = out(j);
     const a0 = new Vector3(a.x, a.y, -edge);
@@ -592,48 +605,182 @@ export function puffyStarGeometry({ outer, inner, thickness, tipRadius, notchRad
   return { geometry: g, outline, topY };
 }
 
-/**
- * Colgante de cuentas en un alfiler de ojo: argolla arriba (plano YZ), casquillo, cuenta de ónix,
- * separador, perla y la cabeza del alfiler. Devuelve las piezas por material y el enganche.
- */
-export function beadStickGeometry({ onyxR, pearlR, wire = mm(0.5) }) {
-  let y = 0;
-  const inner = mm(1.3);
-  const rc = inner / 2 + wire / 2;
-  const loop = loopGeometry({ innerW: inner, wire, samples: 32, sides: 10 });
-  loop.rotateY(Math.PI / 2);
-  const loopCenter = -rc;
-  loop.translate(0, loopCenter, 0);
-  const anchorY = loopCenter + inner / 2;
-  y = loopCenter - rc;
-  const neck = cylinder(wire / 2, y - mm(0.9), y + wire / 2, 10);
-  y -= mm(0.9);
-  const capH = mm(0.55);
-  const cap = new CylinderGeometry(mm(0.55), mm(0.95), capH, 18, 1);
-  cap.translate(0, y - capH / 2, 0);
-  y -= capH;
-  const onyxY = y - onyxR * 0.96;
-  y = onyxY - onyxR * 0.96;
-  const spacer = new CylinderGeometry(mm(0.9), mm(0.9), mm(0.55), 20, 1);
-  spacer.translate(0, y - mm(0.27), 0);
-  y -= mm(0.55);
-  const pearlY = y - pearlR * 1.04;
-  y = pearlY - pearlR * 1.04;
-  const head = new SphereGeometry(mm(0.55), 14, 10);
-  head.translate(0, y - mm(0.3), 0);
-  const bottomY = y - mm(0.85);
-  const onyx = new SphereGeometry(onyxR, 40, 28);
-  onyx.translate(0, onyxY, 0);
-  const pearl = new SphereGeometry(pearlR, 44, 32);
-  pearl.scale(1, 1.04, 1);
-  pearl.translate(0, pearlY, 0);
-  return {
-    metal: merge([loop, neck, cap, spacer, head]),
-    onyx,
-    pearl,
-    anchorY,
-    onyxY,
-    pearlY,
-    bottomY,
+/** Distancia con signo a un cono redondeado de a (radio r1) a b (radio r2) (Í. Quílez). */
+function roundCone(a, b, r1, r2) {
+  const ba = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const l2 = ba[0] ** 2 + ba[1] ** 2 + ba[2] ** 2;
+  const rr = r1 - r2;
+  const a2 = l2 - rr * rr;
+  const il2 = 1 / l2;
+  return (x, y, z) => {
+    const pa = [x - a[0], y - a[1], z - a[2]];
+    const t = pa[0] * ba[0] + pa[1] * ba[1] + pa[2] * ba[2];
+    const u = t - l2;
+    const x2 = (pa[0] * l2 - ba[0] * t) ** 2 + (pa[1] * l2 - ba[1] * t) ** 2 + (pa[2] * l2 - ba[2] * t) ** 2;
+    const y2 = t * t * l2;
+    const z2 = u * u * l2;
+    const k = Math.sign(rr) * rr * rr * x2;
+    if (Math.sign(u) * a2 * z2 > k) return Math.sqrt(x2 + z2) * il2 - r2;
+    if (Math.sign(t) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - r1;
+    return (Math.sqrt((x2 * a2) * il2) + t * rr) * il2 - r1;
   };
+}
+
+/** Unión suave con curvatura continua (mínimo suave cúbico): `k` es cuánto rellena como mucho. */
+function smoothUnion(d1, d2, k) {
+  const h = Math.max(6 * k - Math.abs(d1 - d2), 0) / (6 * k);
+  return Math.min(d1, d2) - h * h * h * k;
+}
+
+/** Distancia (aproximada) a un elipsoide centrado en c con semiejes rx, ry, rz (Í. Quílez). */
+function ellipsoid(c, rx, ry, rz) {
+  return (x, y, z) => {
+    const qx = (x - c[0]) / rx;
+    const qy = (y - c[1]) / ry;
+    const qz = (z - c[2]) / rz;
+    const k0 = Math.hypot(qx, qy, qz);
+    const k1 = Math.hypot(qx / rx, qy / ry, qz / rz);
+    return (k0 * (k0 - 1)) / Math.max(k1, 1e-12);
+  };
+}
+
+/**
+ * Corazón "puffy" de metal pulido, sin canto ni aristas, con la hendidura arriba. `width` es el
+ * ancho total y `h` la mitad del grosor; el origen está en su centro de masas aproximado.
+ *
+ * Es una superficie implícita, como se modela un corazón inflado: dos conos redondeados, cada uno
+ * de un lóbulo (esfera de radio r) a la punta (esfera pequeña, así la punta es redonda y no un
+ * filo), unidos con un mínimo suave que redondea la hendidura, más un "vientre" elipsoidal
+ * fundido con ellos que abomba los costados (con conos solos los lados bajan rectos y el corazón
+ * queda en V). Todo aplastado en z. La malla es una esfera-cubo cuyos vértices se proyectan desde
+ * el centro sobre la superficie (el corazón es estrellado respecto a él), y las normales salen del
+ * gradiente del campo: el cromo refleja una superficie lisa sin las costuras de la triangulación.
+ *
+ * Los valores por defecto se ajustaron a la silueta de la foto de referencia del usuario (97 % de
+ * coincidencia de área), con los costados convexos: alto/ancho ~0,94, lo más ancho al 30 % de la
+ * altura y la hendidura a ~12 %. Un vientre poco fundido dejaba una onda en cada costado.
+ * `belly`: centro (fracción de la altura sobre el origen), semiejes (fracción del ancho, de la
+ * altura y del radio de los lóbulos en z) y cuánto se funde.
+ */
+export function heartGeometry({
+  width,
+  h,
+  res = 44,
+  lobeGap = 0.984,
+  tall = 0.911,
+  tip = 0.241,
+  blend = 0.03,
+  belly = { y: 0, rx: 0.306, ry: 0.3045, rz: 0.75, blend: 0.325 },
+}) {
+  const r = width / (2 * (1 + lobeGap));
+  const a = lobeGap * r;
+  const rt = tip * r;
+  const H = tall * width;
+  const b = 0.58 * H - r;
+  const tipY = -0.42 * H + rt;
+  const left = roundCone([-a, b, 0], [0, tipY, 0], r, rt);
+  const right = roundCone([a, b, 0], [0, tipY, 0], r, rt);
+  // el vientre es algo más plano que los lóbulos: al fundirse con ellos también engorda en z
+  const body = ellipsoid([0, belly.y * H, 0], belly.rx * width, belly.ry * H, (belly.rz ?? 1) * r);
+  const squash = r / h;
+  const field = (x, y, z) => {
+    const zs = z * squash;
+    return smoothUnion(smoothUnion(left(x, y, zs), right(x, y, zs), blend * r), body(x, y, zs), belly.blend * r);
+  };
+
+  // Corte de un rayo desde el origen con la superficie (bisección: dentro el campo es negativo).
+  const reach = width * 2;
+  const hit = (dx, dy, dz) => {
+    let lo = 0;
+    let hi = reach;
+    for (let i = 0; i < 48; i++) {
+      const m = (lo + hi) / 2;
+      if (field(dx * m, dy * m, dz * m) < 0) lo = m;
+      else hi = m;
+    }
+    return (lo + hi) / 2;
+  };
+  const e = width * 1e-5;
+  const normal = (x, y, z) => {
+    const n = new Vector3(
+      field(x + e, y, z) - field(x - e, y, z),
+      field(x, y + e, z) - field(x, y - e, z),
+      field(x, y, z + e) - field(x, y, z - e),
+    );
+    return n.normalize();
+  };
+
+  // Esfera-cubo: seis caras de res x res con reparto angular uniforme (tan), sin polos.
+  const faces = [
+    [new Vector3(1, 0, 0), new Vector3(0, 0, -1), new Vector3(0, 1, 0)],
+    [new Vector3(-1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, 1, 0)],
+    [new Vector3(0, 1, 0), new Vector3(1, 0, 0), new Vector3(0, 0, -1)],
+    [new Vector3(0, -1, 0), new Vector3(1, 0, 0), new Vector3(0, 0, 1)],
+    [new Vector3(0, 0, 1), new Vector3(1, 0, 0), new Vector3(0, 1, 0)],
+    [new Vector3(0, 0, -1), new Vector3(-1, 0, 0), new Vector3(0, 1, 0)],
+  ];
+  const pos = [];
+  const nor = [];
+  const idx = [];
+  const d = new Vector3();
+  for (const [n, u, v] of faces) {
+    const base = pos.length / 3;
+    for (let j = 0; j <= res; j++) {
+      for (let i = 0; i <= res; i++) {
+        const s = Math.tan((i / res - 0.5) * (Math.PI / 2));
+        const t = Math.tan((j / res - 0.5) * (Math.PI / 2));
+        d.copy(n).addScaledVector(u, s).addScaledVector(v, t).normalize();
+        const l = hit(d.x, d.y, d.z);
+        const x = d.x * l;
+        const y = d.y * l;
+        const z = d.z * l;
+        const g = normal(x, y, z);
+        pos.push(x, y, z);
+        nor.push(g.x, g.y, g.z);
+      }
+    }
+    for (let j = 0; j < res; j++) {
+      for (let i = 0; i < res; i++) {
+        const p00 = base + j * (res + 1) + i;
+        const p10 = p00 + 1;
+        const p01 = p00 + res + 1;
+        const p11 = p01 + 1;
+        idx.push(p00, p10, p11, p00, p11, p01);
+      }
+    }
+  }
+  let geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array(pos), 3));
+  geometry.setAttribute("normal", new BufferAttribute(new Float32Array(nor), 3));
+  geometry.setIndex(idx);
+  geometry = mergeVertices(geometry);
+
+  let volume = 0;
+  const P = geometry.attributes.position;
+  const I = geometry.index;
+  const A = new Vector3();
+  const B = new Vector3();
+  const C = new Vector3();
+  for (let i = 0; i < I.count; i += 3) {
+    A.fromBufferAttribute(P, I.getX(i));
+    B.fromBufferAttribute(P, I.getX(i + 1));
+    C.fromBufferAttribute(P, I.getX(i + 2));
+    volume += A.dot(B.cross(C)) / 6;
+  }
+
+  // Bordes sobre el eje: hendidura (arriba) y punta (abajo).
+  const cleftY = hit(0, 1, 0);
+  const bottomY = -hit(0, -1, 0);
+  /** Altura y bajo la hendidura a la que la mitad del grosor llega a `half`. */
+  const depthFor = (half) => {
+    let lo = 0;
+    let hi = cleftY;
+    for (let i = 0; i < 48; i++) {
+      const m = (lo + hi) / 2;
+      if (field(0, m, half) < 0) lo = m;
+      else hi = m;
+    }
+    return lo;
+  };
+  return { geometry, cleftY, bottomY, volume: Math.abs(volume), depthFor };
 }

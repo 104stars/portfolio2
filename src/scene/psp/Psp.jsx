@@ -2,7 +2,7 @@
 // cambio de color), conectados a la pantalla y al sonido, y el llavero de charms que cuelga de
 // él. Se suspende hasta tener el modelo, las fuentes de la interfaz y la física (Rapier).
 import { useThree } from "@react-three/fiber";
-import { use, useLayoutEffect, useState } from "react";
+import { use, useEffect, useLayoutEffect, useState } from "react";
 import { useSound } from "../../audio/SoundProvider.jsx";
 import { useInput } from "../../input/useInput.js";
 import { useScreen } from "../../screen/ScreenProvider.jsx";
@@ -51,14 +51,32 @@ export function Psp() {
     const rig = new ModelRig({ camera, stage, screenCenter: psp.screenCenter, reducedMotion: REDUCED_MOTION });
     rig.update(0); // primera pose (la de la intro): los charms cuelgan desde ella
     const actions = createConsoleActions({ screen, rig, colorway: psp.colorway, sfx });
+    // Los botones también son las teclas de DOOM mientras se juega (Doom ignora los que no usa y
+    // suelta todo al salir; ver src/game/doom.js).
+    const { doom } = screen;
     const buttons = new ButtonRig(psp.buttons, actions.onAction, {
-      onPress: () => sfx.play("press"),
-      onRelease: () => sfx.play("release"),
+      onPress: (name) => {
+        sfx.play("press");
+        if (useAppState.getState().game === "doom") doom.press(name);
+      },
+      onRelease: (name) => {
+        sfx.play("release");
+        doom.release(name);
+      },
     });
     const unlockAudio = () => sfx.unlock();
     return { rig, actions, buttons, unlockAudio };
   });
   const { rig, actions, buttons, unlockAudio } = systems;
+
+  // Abrir un juego acerca la cámara a la pantalla; al cerrarlo, vuelve al encuadre completo.
+  useEffect(
+    () =>
+      useAppState.subscribe((s, prev) => {
+        if (!!s.game !== !!prev.game) rig.zoomTarget = s.game ? 1 : 0;
+      }),
+    [rig],
+  );
 
   useLayoutEffect(() => {
     psp.screen.material = screen.material;

@@ -9,6 +9,10 @@ import { drawGlyph } from "./glyphs.js";
 import { icons } from "./icons.js";
 import { W, font } from "./layout.js";
 
+/** Iconos de juego del PSP (ICON0): 144x80. `GAME_ICON_H` es su alto respecto al `size` del menú. */
+const GAME_ICON_ASPECT = 144 / 80;
+const GAME_ICON_H = 1.35;
+
 export class Painter {
   /**
    * @param {HTMLCanvasElement} canvas
@@ -207,6 +211,36 @@ export class Painter {
     ctx.restore();
   }
 
+  /** Portada de un juego: icono ancho de 144x80 como los del PSP (imagen recortada para cubrirlo). */
+  gameTile(entry, x, y, h, alpha) {
+    const { ctx } = this;
+    const w = h * GAME_ICON_ASPECT;
+    const r = h * 0.07;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    this.shadow(true);
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, r);
+    ctx.fill();
+    this.shadow(false);
+    if (entry.ready) {
+      ctx.clip();
+      const { naturalWidth: iw, naturalHeight: ih } = entry.img;
+      const s = Math.max(w / iw, h / ih);
+      ctx.drawImage(entry.img, x - (iw * s) / 2, y - (ih * s) / 2, iw * s, ih * s);
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.strokeStyle = "rgba(255,255,255,0.7)";
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, r);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   /** Logo de una habilidad sobre su baldosa de color. */
   logoTile(logo, x, y, size, alpha) {
     const { ctx } = this;
@@ -225,9 +259,15 @@ export class Painter {
     ctx.restore();
   }
 
-  /** Icono de un elemento del menú: miniatura, logo o icono. */
+  /** Ancho que ocupa el icono de un elemento del menú para un `size` dado (los juegos son anchos). */
+  itemIconWidth(item, size) {
+    return item.cover ? size * GAME_ICON_H * GAME_ICON_ASPECT : size;
+  }
+
+  /** Icono de un elemento del menú: portada de juego, miniatura, logo o icono. */
   itemIcon(item, x, y, size, alpha) {
-    if (item.image) this.thumb(item.image, x, y, size, alpha);
+    if (item.cover) this.gameTile(item.cover, x, y, size * GAME_ICON_H, alpha);
+    else if (item.image) this.thumb(item.image, x, y, size, alpha);
     else if (item.logo) this.logoTile(item.logo, x, y, size * 0.92, alpha);
     else this.icon(item.icon, x, y, size, alpha);
   }

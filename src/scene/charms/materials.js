@@ -1,5 +1,5 @@
 // Materiales de los charms (MeshPhysicalNodeMaterial + TSL). Cada uno imita su material real:
-// metal pulido, resina con barniz, acrílico transparente y esmerilado, gominola, ónix y perla.
+// metal pulido, resina con barniz, acrílico transparente y esmerilado y gominola.
 // El brillo sale del entorno del estudio (scene.environment) y de las luces directas.
 import * as THREE from "three/webgpu";
 import { Fn, color, dot, float, fwidth, max, min, mix, positionLocal, smoothstep, step, texture, uv, vec2, vec3 } from "three/tsl";
@@ -73,13 +73,13 @@ export function createCharmMaterials() {
   const chrome = physical({ name: "Charm_Chrome", color: linear("#efede8"), metalness: 1, roughness: 0.09 });
   // Acero inoxidable pulido de las anillas y la cadena: reflejo casi de espejo (no más liso: en
   // alambres de 0,5 mm un reflejo perfecto parpadea al moverse).
-  const steel = physical({ name: "Charm_Steel", color: linear("#f2f0ec"), metalness: 1, roughness: 0.055 });
-  const steelRing = physical({ name: "Charm_SplitRing", color: linear("#efede8"), metalness: 1, roughness: 0.065 });
+  const steel = physical({ name: "Charm_Steel", color: linear("#f2f0ec"), metalness: 1, roughness: 0.09 });
+  const steelRing = physical({ name: "Charm_SplitRing", color: linear("#efede8"), metalness: 1, roughness: 0.1 });
 
   // Bola 8: resina negra con barniz grueso y la calcomanía.
   const eightBall = physical({
     name: "Charm_EightBall",
-    roughness: 0.32,
+    roughness: 0.2,
     clearcoat: 1,
     clearcoatRoughness: 0.035,
     ior: 1.5,
@@ -87,20 +87,25 @@ export function createCharmMaterials() {
   eightBall.colorNode = eightBallColor();
 
   // Dado transparente: acrílico pulido (IOR 1,49) con un leve tinte frío y algo de dispersión.
+  // La transmisión solo refracta lo opaco (la cadena, la bola 8, los puntos): lo que está detrás y
+  // también es transmisivo (el d20, la estrella) no entra en esa captura y el dado lo tapaba
+  // entero. Con `opacity` < 1 el dado se mezcla además con lo que ya está dibujado detrás.
   const clearAcrylic = physical({
     name: "Charm_ClearAcrylic",
     color: linear("#ffffff"),
     roughness: 0.035,
     transmission: 1,
+    transparent: true,
+    opacity: 0.72,
     thickness: 0.05,
     ior: 1.49,
-    attenuationColor: linear("#e6eeff"),
+    attenuationColor: linear("#173a9c"),
     attenuationDistance: 0.25,
     dispersion: 0.25,
     specularIntensity: 1,
   });
   // Pintura de los puntos (los del fondo se ven a través del dado).
-  const pipPaint = physical({ name: "Charm_PipPaint", color: linear("#d21b2e"), roughness: 0.45, side: THREE.DoubleSide });
+  const pipPaint = physical({ name: "Charm_PipPaint", color: linear("#f7f7f5"), roughness: 0.45, side: THREE.DoubleSide });
 
   // d20: acrílico esmerilado lila con números dorados, opacos y metálicos. El esmerilado dispersa
   // la luz dentro de la pieza: con transmisión pura se vería solo el fondo oscuro a través, así que
@@ -135,23 +140,7 @@ export function createCharmMaterials() {
     specularIntensity: 1,
   });
 
-  // Cuentas: ónix (vidrio negro pulido) y perla (nácar iridiscente con brillo sedoso).
-  const onyx = physical({ name: "Charm_Onyx", color: linear("#070708"), roughness: 0.05, ior: 1.6, clearcoat: 1, clearcoatRoughness: 0.02 });
-  const pearl = physical({
-    name: "Charm_Pearl",
-    color: linear("#f3ede3"),
-    roughness: 0.24,
-    iridescence: 0.85,
-    iridescenceIOR: 1.45,
-    iridescenceThicknessRange: [180, 520],
-    sheen: 0.5,
-    sheenColor: linear("#ffdbe8"),
-    sheenRoughness: 0.4,
-    clearcoat: 0.6,
-    clearcoatRoughness: 0.12,
-  });
-
-  const all = { chrome, steel, steelRing, eightBall, clearAcrylic, pipPaint, frostedAcrylic, jelly, onyx, pearl };
+  const all = { chrome, steel, steelRing, eightBall, clearAcrylic, pipPaint, frostedAcrylic, jelly };
   return {
     ...all,
     dispose() {

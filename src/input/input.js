@@ -1,6 +1,7 @@
 // Teclado y mando (Gamepad API) -> botones del PSP. Ambos pasan por ButtonRig, así que
 // cualquier entrada hunde el botón 3D correspondiente. Las teclas están en src/config/input.js.
-import { KEYMAP, PADMAP, STICK_THRESHOLD } from "../config/input.js";
+import { KEYMAP, PADMAP, PLAY_KEYMAP, STICK_THRESHOLD } from "../config/input.js";
+import { useAppState } from "../state/app.js";
 
 // Teclas que pertenecen a un control del DOM con foco de teclado (activarlo o cerrar con Escape):
 // no deben pulsar también el PSP. En campos de texto y en zonas marcadas con [data-own-keys]
@@ -37,7 +38,7 @@ export class Input {
         "keydown",
         (e) => {
           if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-          const name = KEYMAP[e.code];
+          const name = (useAppState.getState().game ? PLAY_KEYMAP : KEYMAP)[e.code];
           if (!name || domOwns(e)) return;
           e.preventDefault();
           // Un control enfocado con el ratón devuelve el teclado al PSP (y no luce anillo de foco).
@@ -50,8 +51,10 @@ export class Input {
       [
         "keyup",
         (e) => {
-          const name = KEYMAP[e.code];
-          if (name) rig.release(name, `key:${e.code}`);
+          // Se sueltan las dos asignaciones: el juego pudo abrirse o cerrarse con la tecla pulsada.
+          for (const name of new Set([KEYMAP[e.code], PLAY_KEYMAP[e.code]])) {
+            if (name) rig.release(name, `key:${e.code}`);
+          }
         },
         false,
       ],

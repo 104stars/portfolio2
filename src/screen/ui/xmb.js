@@ -13,6 +13,7 @@ import { BOOT_TIME, H, START_CATEGORY, W } from "./layout.js";
 import { Painter } from "./painter.js";
 import { drawBoot } from "./views/boot.js";
 import { drawDetail } from "./views/detail.js";
+import { drawGame } from "./views/game.js";
 import { drawMenu } from "./views/menu.js";
 import { drawOverlay } from "./views/overlay.js";
 import { drawStatus } from "./views/status.js";
@@ -72,6 +73,17 @@ export class Xmb {
     this.modelState = "idle";
     this.liveT = 0;
     this.clock = "";
+    /** Hay un juego en marcha: el menú se oculta y el shader muestra el juego (lo fija screen.js). */
+    this.gameMode = false;
+    this.gameState = "idle";
+    this.dirty = true;
+  }
+
+  /** Cambia entre menú y juego (`state`: idle | loading | ready | error) y pide redibujar. */
+  setGame(active, state) {
+    if (this.gameMode === active && this.gameState === state) return;
+    this.gameMode = active;
+    this.gameState = state;
     this.dirty = true;
   }
 
@@ -177,6 +189,12 @@ export class Xmb {
         this.emit("setting", item.action);
         this.emit("sfx", "toggle");
         this.#announce(`${item.label}: ${item.value()}`);
+      } else if (item.kind === "game") {
+        // Como en el PSP: ✕ sobre un juego lo abre al instante.
+        this.emit("sfx", "open");
+        this.emit("game", item.game);
+        this.emit("announce", `${item.label}. HOME para salir`);
+        this.showOverlay("gamepad", "HOME para salir");
       } else {
         this.mode = "detail";
         this.detail = 1;
@@ -230,6 +248,7 @@ export class Xmb {
 
   /** Toque/clic sobre la pantalla en UV (0..1, y hacia abajo). Devuelve true si se usó. */
   tap(u, v) {
+    if (this.gameMode) return false;
     if (this.mode === "boot") {
       this.skipBoot();
       return true;
@@ -412,6 +431,7 @@ export class Xmb {
     const p = this.painter;
     p.begin();
     if (this.mode === "boot") drawBoot(p, this.bootT);
+    else if (this.gameMode) drawGame(p, this);
     else if (this.mode !== "off") {
       if (this.detailF < 0.995) drawMenu(p, this, 1 - this.detailF);
       if (this.detailF > 0.005) drawDetail(p, this, this.detailF);

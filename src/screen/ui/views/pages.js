@@ -81,9 +81,10 @@ function creditsPage(p, _xmb, _item, a) {
     ["Fuente", "sketchfab.com/strov"],
     ["Diseño y desarrollo", profile.name],
     ["Tipografía", "Manrope (SIL Open Font License)"],
+    ["Juego", "DOOM © id Software, GPL-2.0 · WebAssembly de C. Diekmann"],
   ];
   rows.forEach(([k, v], i) => {
-    const y = 80 + i * 30;
+    const y = 78 + i * 28;
     p.shadow(true);
     p.text(k.toUpperCase(), x, y, 8, 750, a * 0.55);
     p.text(v, x, y + 13, 11.5, 650, a);

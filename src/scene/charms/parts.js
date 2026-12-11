@@ -13,10 +13,10 @@
 // tocaran ahí no podrían apartarse y trabarían el llavero. Lo que choca es el cuerpo del charm.
 import { Group, Mesh, Vector3 } from "three";
 import {
-  beadStickGeometry,
   d20Geometry,
   d6Geometry,
   eightBallGeometry,
+  heartGeometry,
   loopGeometry,
   mm,
   puffyStarGeometry,
@@ -26,7 +26,7 @@ import {
 } from "./geometry.js";
 
 /** Densidades (g/cm³). 1 unidad³ de escena = 1000 cm³. */
-const DENSITY = { steel: 7.8, zinc: 6.6, acrylic: 1.19, resin: 1.25, glass: 2.6, pearl: 2.7 };
+const DENSITY = { steel: 7.8, zinc: 6.6, acrylic: 1.19, resin: 1.25 };
 const grams = (volume, density) => volume * 1000 * density;
 
 /** Volumen del alambre de un aro (línea media de largo `length`, sección circular). */
@@ -119,6 +119,23 @@ function pointsOf(geometry, keep = () => true) {
   return out;
 }
 
+/** Área de la superficie de una malla indexada. */
+function surfaceArea(geometry) {
+  const p = geometry.attributes.position;
+  const index = geometry.index;
+  const a = new Vector3();
+  const b = new Vector3();
+  const c = new Vector3();
+  let area = 0;
+  for (let i = 0; i < index.count; i += 3) {
+    a.fromBufferAttribute(p, index.getX(i));
+    b.fromBufferAttribute(p, index.getX(i + 1)).sub(a);
+    c.fromBufferAttribute(p, index.getX(i + 2)).sub(a);
+    area += b.cross(c).length() / 2;
+  }
+  return area;
+}
+
 /** Bola 8 de resina negra con su armella. */
 function eightBall() {
   const r = mm(4.3);
@@ -183,11 +200,18 @@ function frostedD20() {
   };
 }
 
-/** Destello de cuatro puntas de metal pulido, con una anilla soldada en la punta de arriba. */
+/**
+ * Destello de cuatro puntas (✦) de metal pulido, abombado en el centro y de puntas largas y finas
+ * (el de arriba y el de abajo más largos que los de los lados), con una anilla soldada en la punta
+ * de arriba.
+ */
 function sparkle() {
-  const ax = mm(3.5);
-  const ay = mm(4.5);
-  const { geometry, outline } = sparkleGeometry({ ax, ay, h: mm(1.25), edge: mm(0.32) });
+  const ax = mm(3.0);
+  const ay = mm(4.6);
+  const h = mm(1.25);
+  const edge = mm(0.28);
+  const dome = 1.7;
+  const { geometry, outline } = sparkleGeometry({ ax, ay, h, edge, dome, p: 0.66 });
   const inner = mm(1.3);
   const wire = mm(0.55);
   const rc = (inner + wire) / 2;
@@ -203,7 +227,8 @@ function sparkle() {
     area += a.x * b.y - b.x * a.y;
   }
   area = Math.abs(area) / 2;
-  const thickness = 2 * mm(0.32) + (2 * (mm(1.25) - mm(0.32))) / 3;
+  // grosor medio: el canto más el perfil z = (h - edge)(1 - s^dome), cuya media por área es 1 - 2/(dome + 2)
+  const thickness = 2 * edge + 2 * (h - edge) * (1 - 2 / (dome + 2));
   return {
     name: "sparkle",
     top: cy + inner / 2,
@@ -266,34 +291,49 @@ function puffyStar() {
   };
 }
 
-/** Alfiler con una cuenta de ónix y una perla. */
-function beadStick() {
-  const onyxR = mm(1.7);
-  const pearlR = mm(2.05);
-  const b = beadStickGeometry({ onyxR, pearlR });
+/**
+ * Corazón "puffy" de cromo, redondeado e inflado, sin aristas, con una anilla soldada en la
+ * hendidura de arriba. Plano como el destello (su pareja en la cadena): los dos son anchos.
+ *
+ * Medidas ajustadas con la física (8-16 semillas de reposo, flotación y puntero): cuelga cara a
+ * cara con el destello, a ~1,7 mm entre centros, y su tamaño y su masa cambian cómo se asienta
+ * toda la cadena. Macizo pesaba casi el doble que el resto de charms planos y los eslabones de
+ * arriba temblaban con el puntero; hueco, como los de verdad, queda tan quieto como antes.
+ */
+function heart() {
+  const width = mm(6.5);
+  const h = mm(1.0);
+  const { geometry, bottomY, volume, depthFor } = heartGeometry({ width, h });
+  const inner = mm(1.3);
+  const wire = mm(0.55);
+  const rc = (inner + wire) / 2;
+  // la anilla se hunde hasta donde el metal ya la cubre por los dos lados
+  const cy = depthFor(wire * 0.6) + rc;
+  const bail = loopGeometry({ innerW: inner, wire, samples: 32, sides: 12 });
+  bail.rotateY(Math.PI / 2);
+  bail.translate(0, cy, 0);
+  const top = cy + inner / 2;
   return {
-    name: "beadStick",
-    top: b.anchorY,
-    mass:
-      grams((4 / 3) * Math.PI * onyxR ** 3, DENSITY.glass) +
-      grams((4 / 3) * Math.PI * pearlR ** 3 * 1.04, DENSITY.pearl) +
-      grams(mm(9) * Math.PI * mm(0.25) ** 2, DENSITY.steel),
-    colliders: [
-      { type: "ball", radius: onyxR, at: [0, b.onyxY, 0] },
-      { type: "ball", radius: pearlR * 1.02, at: [0, b.pearlY, 0] },
-      { type: "segment", a: [0, b.anchorY - mm(1.2), 0], b: [0, b.onyxY, 0], radius: mm(0.6) },
-    ],
-    height: b.anchorY - b.bottomY,
+    name: "heart",
+    top,
+    // hueco: dos mitades estampadas de 0,3 mm de pared
+    mass: grams(Math.min(volume, surfaceArea(geometry) * mm(0.3)), DENSITY.zinc),
+    // Un solo casco convexo (como la estrella puffy): un eslabón no se cuela en la hendidura. Es
+    // un 15 % más fino que la malla (0,16 mm por cara como mucho): el casco tiende un puente sobre
+    // la hendidura y ahí apretaba al destello junto al punto de cuelgue, y el par temblaba en
+    // reposo. La piel de contacto (0,15 mm por pieza) sigue separando las superficies visibles.
+    colliders: [{ type: "hull", points: pointsOf(geometry).map((v, i) => (i % 3 === 2 ? v * 0.85 : v)) }],
+    height: top - bottomY,
     build: (m) => {
       const g = new Group();
-      g.add(mesh(b.metal, m.steel), mesh(b.onyx, m.onyx), mesh(b.pearl, m.pearl));
+      g.add(mesh(geometry, m.chrome), mesh(bail, m.chrome));
       return g;
     },
   };
 }
 
 /** Charms disponibles por nombre. */
-export const CHARMS = { eightBall, d6: clearD6, d20: frostedD20, sparkle, puffyStar, beadStick };
+export const CHARMS = { eightBall, d6: clearD6, d20: frostedD20, sparkle, puffyStar, heart };
 
 /**
  * Charm `name` con su anilla de salto, como una sola pieza. La anilla queda en el plano XY del

@@ -28,6 +28,20 @@ export const KEYMAP = {
   KeyB: "Btn_Display",
 };
 
+/**
+ * Cambios sobre KEYMAP mientras se juega a DOOM: WASD para moverse, E para usar y Esc para el menú
+ * del juego (SELECT). Salir es HOME (H).
+ */
+export const PLAY_KEYMAP = {
+  ...KEYMAP,
+  KeyW: "DPad_Up",
+  KeyA: "DPad_Left",
+  KeyS: "DPad_Down",
+  KeyD: "DPad_Right",
+  KeyE: "Btn_Circle",
+  Escape: "Btn_Select",
+};
+
 /** Mapeo "standard" de la Gamepad API: índice del botón -> botón. */
 export const PADMAP = {
   12: "DPad_Up",

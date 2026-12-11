@@ -2,6 +2,9 @@
 import { clamp, easeOutCubic } from "../../../utils/anim.js";
 import { CAT_ICON, CAT_SP, CAT_X, CAT_Y, H, W, font, itemY } from "../layout.js";
 
+/** Cuánto baja (unidades lógicas) la fila seleccionada de un juego respecto a las demás filas. */
+const GAME_DROP = 10;
+
 /**
  * @param {import("../painter.js").Painter} p
  * @param {import("../xmb.js").Xmb} xmb
@@ -38,16 +41,17 @@ export function drawMenu(p, xmb, alpha) {
     const baseX = CAT_X + (c - xmb.catF) * CAT_SP + ox;
     cat.items.forEach((item, j) => {
       const d = j - xmb.selF[c];
-      const y = itemY(d) + 12 * (1 - itemsIntro);
-      if (y < -24 || y > H + 24) return;
       const near = clamp(1 - Math.abs(d));
+      // Las portadas de juego son altas: al seleccionarlas bajan un poco para no tocar el nombre de la categoría.
+      const y = itemY(d) + (item.cover ? GAME_DROP * near : 0) + 12 * (1 - itemsIntro);
+      if (y < -24 || y > H + 24) return;
       const crossing = d < 0 && d > -1 ? 0.35 + 0.65 * Math.abs(2 * (d + 1) - 1) : 1;
       const a = alpha * ca * itemsIntro * crossing * (d <= -0.5 ? 0.5 : 0.58 + 0.42 * near);
       if (a <= 0.01) return;
       const size = 22 + 10 * near;
       p.itemIcon(item, baseX, y, size, a);
 
-      const tx = baseX + size / 2 + 10;
+      const tx = baseX + p.itemIconWidth(item, size) / 2 + 10;
       const sub = item.kind === "setting" ? item.value() : item.sub;
       p.shadow(true);
       p.text(item.label, tx, y - (sub ? 5.5 * near : 0), 11.5 + 2 * near, 650, a, "left");

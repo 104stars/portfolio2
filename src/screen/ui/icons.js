@@ -443,6 +443,33 @@ export const icons = {
     );
   },
 
+  /** Juegos: mando con cruceta y dos botones calados. */
+  gamepad(ctx, s) {
+    const p = (x, y) => [x * s, y * s];
+    relief(
+      ctx,
+      s,
+      () => {
+        ctx.moveTo(...p(-0.27, -0.26));
+        ctx.lineTo(...p(0.27, -0.26));
+        ctx.bezierCurveTo(...p(0.4, -0.26), ...p(0.46, -0.19), ...p(0.5, -0.05));
+        ctx.bezierCurveTo(...p(0.54, 0.1), ...p(0.55, 0.3), ...p(0.44, 0.34));
+        ctx.bezierCurveTo(...p(0.34, 0.37), ...p(0.28, 0.28), ...p(0.2, 0.15));
+        ctx.lineTo(...p(-0.2, 0.15));
+        ctx.bezierCurveTo(...p(-0.28, 0.28), ...p(-0.34, 0.37), ...p(-0.44, 0.34));
+        ctx.bezierCurveTo(...p(-0.55, 0.3), ...p(-0.54, 0.1), ...p(-0.5, -0.05));
+        ctx.bezierCurveTo(...p(-0.46, -0.19), ...p(-0.4, -0.26), ...p(-0.27, -0.26));
+        ctx.closePath();
+        const [cx, cy, L, t] = [-0.26, -0.04, 0.095, 0.033];
+        const cross = [[-t, -L], [t, -L], [t, -t], [L, -t], [L, t], [t, t], [t, L], [-t, L], [-t, t], [-L, t], [-L, -t], [-t, -t]];
+        roundedPoly(ctx, cross.map(([x, y]) => p(cx + x, cy + y)), 0.012 * s);
+        circle(ctx, 0.2 * s, 0.0 * s, 0.045 * s);
+        circle(ctx, 0.32 * s, -0.09 * s, 0.045 * s);
+      },
+      { rule: "evenodd" },
+    );
+  },
+
   /** Música: dos corcheas unidas con brillo en las cabezas. */
   note(ctx, s) {
     relief(ctx, s, () => notePath(ctx, s), {

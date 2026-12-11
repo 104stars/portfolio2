@@ -4,6 +4,8 @@
 //   setting  se cambia en el sitio con ✕ (`action` va al manejador de ajustes, `value` es la
 //            etiqueta del valor actual)
 //   detail   abre una vista (`detail`: profile, site, credits, project, skill, system, track...)
+//   game     se lanza al pulsar ✕, sin vista intermedia (`game`: id del juego)
+import { games } from "../../content/games.js";
 import { credits, profile, projects, skills } from "../../content/portfolio.js";
 
 /**
@@ -79,6 +81,19 @@ export function buildCategories({ labels, music, image }) {
             track: i,
           }))
         : [{ label: "Agrega tus canciones", sub: "src/content/music.json", icon: "note", kind: "detail", detail: "musicEmpty" }],
+    },
+    {
+      id: "games",
+      label: "Juegos",
+      icon: "gamepad",
+      // Como la lista de juegos del PSP: portada ancha, título y fecha/tamaño; ✕ lo abre directamente.
+      items: games.map((g) => ({
+        label: g.title,
+        sub: g.info,
+        cover: image(g.cover),
+        kind: "game",
+        game: g.id,
+      })),
     },
   ];
 }

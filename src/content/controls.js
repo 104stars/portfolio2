@@ -54,6 +54,16 @@ export const CONTROL_COLUMNS = [
       ],
     },
     {
+      id: "game",
+      label: "Jugando a DOOM",
+      rows: [
+        { psp: { dpad: "Cruceta" }, keys: ["W", "A", "S", "D"], action: "Moverse y girar" },
+        { psp: { sym: "cross" }, keys: ["Enter"], action: "Disparar" },
+        { psp: { sym: "circle" }, keys: ["E"], action: "Usar / abrir" },
+        { psp: { tag: "Home" }, keys: ["H"], action: "Salir del juego" },
+      ],
+    },
+    {
       id: "pad",
       label: "Mando",
       deskOnly: true,
