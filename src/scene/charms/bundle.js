@@ -46,9 +46,11 @@ export function ringCenter() {
  * eslabones. Los aros de la cadena (0 = esa anilla de salto, 1.. = eslabones) alternan de cara a la
  * cámara y de canto; los charms cuelgan, cada uno con su anilla de salto, de los eslabones de canto
  * (índices impares), a la izquierda (`side` -1) o a la derecha (1), escalonados como en un llavero
- * de bolso: la caja de CD y el dado arriba, la estrella y la bola 8 en medio, el carrete solo en el
- * eslabón 5 (bajo la estrella), el destello y el corazón en el 7 y, sola al final, la Tierra. Cada
- * pareja junta dos charms anchos o dos estrechos:
+ * de bolso: la caja de CD y el dado arriba, la bola 8 sola en el eslabón 3, el carrete y la estrella
+ * en el 5, el destello y el corazón en el 7 y, sola al final, la Tierra. La estrella iba junto a la
+ * bola 8 y el tramo de arriba quedaba muy apretado: un eslabón más abajo los solapes en sacudidas
+ * bajan a la mitad (fotogramas >1 mm 0,45 % → 0,19 %) y el llavero flota más quieto. Cada pareja
+ * junta dos charms anchos o dos estrechos:
  * dos anchos no caben uno delante del otro y se reparten a los lados; uno estrecho
  * junto a uno ancho se iba detrás de la cadena y quedaba tapado. El destello, plano, se enganchaba
  * en los eslabones si colgaba junto a la cadena; por eso va al final.
@@ -60,7 +62,7 @@ export const CHAIN_LINKS = 9;
 export const DANGLES = [
   { charm: "cdCase", loop: 1, side: -1 },
   { charm: "d6", loop: 1, side: 1 },
-  { charm: "puffyStar", loop: 3, side: -1 },
+  { charm: "puffyStar", loop: 5, side: 1 },
   { charm: "eightBall", loop: 3, side: 1 },
   { charm: "filmCanister", loop: 5, side: -1 },
   { charm: "sparkle", loop: 7, side: -1 },

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Laboratorio · resinas de la estrella</title>
+    <meta name="color-scheme" content="dark" />
+    <style>
+      html,
+      body,
+      #root {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #07080b;
+        color: rgba(255, 255, 255, 0.86);
+        font: 13px/1.4 system-ui, sans-serif;
+      }
+      canvas {
+        touch-action: none;
+      }
+      .lab-panel {
+        position: fixed;
+        left: 16px;
+        top: 14px;
+        pointer-events: none;
+      }
+      .lab-panel h1 {
+        margin: 0 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .lab-panel p {
+        margin: 8px 0 0;
+        opacity: 0.55;
+      }
+      .lab-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        pointer-events: auto;
+      }
+      .lab-buttons button {
+        font: inherit;
+        color: inherit;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 999px;
+        padding: 5px 12px;
+        cursor: pointer;
+      }
+      .lab-buttons button.on,
+      .lab-buttons button:hover {
+        background: rgba(255, 255, 255, 0.16);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/lab/main.jsx"></script>
+  </body>
+</html>

@@ -335,17 +335,12 @@ function sparkle() {
 }
 
 /** Estrella "puffy" de cinco puntas en acrílico translúcido brillante (tipo gominola). */
+/** Medidas de la estrella puffy (también las usa el laboratorio de resinas, src/lab). */
+export const PUFFY_STAR = { outer: mm(4.9), inner: mm(2.4), thickness: mm(3.1), tipRadius: mm(0.75), notchRadius: mm(0.7) };
+
 function puffyStar() {
-  const outer = mm(4.9);
-  const inner = mm(2.4);
-  const thickness = mm(3.1);
-  const { geometry, outline, topY } = puffyStarGeometry({
-    outer,
-    inner,
-    thickness,
-    tipRadius: mm(0.75),
-    notchRadius: mm(0.7),
-  });
+  const { thickness } = PUFFY_STAR;
+  const { geometry, outline, topY } = puffyStarGeometry(PUFFY_STAR);
   const eye = screwEye({ top: topY - mm(0.35) });
   let area = 0;
   for (let i = 0; i < outline.length; i++) {

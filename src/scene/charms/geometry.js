@@ -639,7 +639,8 @@ export function puffyStarGeometry({ outer, inner, thickness, tipRadius, notchRad
   g.setIndex(idx);
   g.computeVertexNormals();
   const topY = outline.reduce((m, p) => Math.max(m, p.y), 0);
-  return { geometry: g, outline, topY };
+  // `height(x, y)`: semigrosor en un punto del interior (para rellenar la estrella por dentro)
+  return { geometry: g, outline, topY, height };
 }
 
 /** Distancia con signo a un cono redondeado de a (radio r1) a b (radio r2) (Í. Quílez). */
