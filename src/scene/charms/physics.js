@@ -58,12 +58,12 @@ export const GRAVITY = REAL_GRAVITY * GRAVITY_SCALE;
 const STEP = 1 / 240;
 /**
  * Subpasos en los giros rápidos: el agujero de la correa no avanza más de LUG_STEP (unidades) por
- * subpaso y, en cuanto hace falta más de uno, se usan FAST_SUBSTEPS veces más (los charms, más
- * lejos del giro, van más deprisa que el agujero y en los tirones se metían unos en otros).
+ * subpaso. Crecen de uno en uno con la velocidad: antes se doblaban (×2 en cuanto hacía falta más de
+ * uno) y un giro normal con el ratón cuadruplicaba de golpe el coste de la física sin que los
+ * solapes medidos mejoraran.
  */
 const LUG_STEP = mm(1.5);
-const FAST_SUBSTEPS = 2;
-const MAX_SUBSTEPS = 16;
+const MAX_SUBSTEPS = 8;
 /** Fotograma más largo (s) del que se sacan aceleraciones de la consola; uno mayor no cuenta. */
 const MAX_FRAME = 0.1;
 /**
@@ -76,8 +76,12 @@ const MAX_LOAD = 30;
 const MAX_SPIN_LOAD = 100;
 /** Pasos máximos por fotograma: cubre los fotogramas más largos del reloj (0,1 s). */
 const MAX_STEPS = 32;
-/** Pasos del mundo (subpasos incluidos) máximos por fotograma: tope de coste en un fotograma lento. */
-const MAX_WORLD_STEPS = 128;
+/**
+ * Pasos del mundo (subpasos incluidos) máximos por fotograma: tope de coste (~0,6 ms cada uno). Con
+ * 128, un giro rápido encadenaba fotogramas de 100 ms: el fotograma lento traía un `dt` mayor, más
+ * pasos y otro fotograma lento. Lo que no cabe se pierde (la simulación va a cámara lenta un momento).
+ */
+const MAX_WORLD_STEPS = 32;
 /** Segundos que se simula al crear el llavero (con mucho rozamiento) para que empiece en reposo. */
 const SETTLE_SECONDS = 2.5;
 const SETTLE_DAMPING = 6;
@@ -777,7 +781,7 @@ export class CharmPhysics {
     _b.copy(this.lug).applyQuaternion(pose.quaternion).add(pose.position);
     const perStep = (_a.distanceTo(_b) * STEP) / dt;
     const needed = Math.ceil(perStep / LUG_STEP);
-    const sub = needed > 1 ? Math.min(MAX_SUBSTEPS, needed * FAST_SUBSTEPS) : 1;
+    const sub = Math.min(MAX_SUBSTEPS, Math.max(1, needed));
     this.world.timestep = STEP / sub;
     this.#measure(dt, pose);
     const maxSteps = Math.min(MAX_STEPS, Math.floor(MAX_WORLD_STEPS / sub));
