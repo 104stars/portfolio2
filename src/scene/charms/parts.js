@@ -139,7 +139,7 @@ function surfaceArea(geometry) {
 
 /** Bola 8 de resina negra con su armella. */
 function eightBall() {
-  const r = mm(4.3);
+  const r = mm(4.0);
   const eye = screwEye({ top: r - mm(0.1) });
   return {
     name: "eightBall",
@@ -214,14 +214,15 @@ function cdCase() {
 }
 
 /**
- * Globo terráqueo de resina (6,4 mm) con su armella en el polo norte del charm. El eje de la Tierra
+ * Globo terráqueo de resina (7,6 mm) con su armella en el polo norte del charm. El eje de la Tierra
  * va inclinado 23,4° dentro de la bola, como en un globo de mesa; la cara de delante (+Z) muestra
  * el Atlántico con América y África. Cuelga solo al final de la cadena: junto al carrete quedaba
  * encajado entre la bola 8 y el corazón y el llavero temblaba en reposo. El tamaño sale de la
- * física (8-16 semillas): a 6,0 y 6,6 mm temblaba al flotar; a 5,6 y 6,4 mm no.
+ * física (8-16 semillas), junto con el de la bola 8 (8 mm): el sistema es caótico y cada pareja de
+ * tamaños se asienta distinta; 7,6 + 8,0 fue la que mejor reposaba de las que se probaron.
  */
 function earth() {
-  const r = mm(3.2);
+  const r = mm(3.8);
   const eye = screwEye({ top: r - mm(0.1) });
   return {
     name: "earth",
@@ -231,7 +232,8 @@ function earth() {
     height: eye.anchorY + r,
     build: (m) => {
       const g = new Group();
-      const globe = mesh(new SphereGeometry(r, 96, 64), m.earth);
+      // La textura empieza en la longitud -180° (-X): girada para que de frente quede la 25 O.
+      const globe = mesh(new SphereGeometry(r, 96, 64).rotateY(-1.1345), m.earth);
       globe.rotation.z = -0.4084; // 23,4°: el norte se inclina hacia la derecha
       g.add(globe, mesh(eye.geometry, m.steel));
       return g;

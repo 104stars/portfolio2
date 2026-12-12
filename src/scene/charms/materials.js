@@ -1,6 +1,6 @@
 // Materiales de los charms (MeshPhysicalNodeMaterial + TSL). Cada uno imita su material real:
 // metal pulido, resina con barniz, acrílico transparente, gominola, y la caja de CD (poliestireno,
-// disco con su rejilla de difracción y cinta de papel) el carrete de película (lata impresa) y el globo terráqueo.
+// disco con su rejilla de difracción y cinta de papel) el carrete de película (lata impresa) y el globo terráqueo (foto de la NASA).
 // El brillo sale del entorno del estudio (scene.environment) y de las luces directas.
 import * as THREE from "three/webgpu";
 import {
@@ -27,12 +27,12 @@ import {
   pow,
   smoothstep,
   step,
+  texture,
   uniformArray,
   vec2,
   vec3,
   vec4,
 } from "three/tsl";
-import { drawEarth } from "./earthMap.js";
 
 const linear = (hex) => new THREE.Color(hex);
 // Ojo: vec3(new Color()) da negro en esta versión de TSL; los colores constantes van con color().
@@ -366,21 +366,21 @@ export function createCharmMaterials(environment = null) {
     sheenColor: linear("#b05a54"),
   });
 
-  // Globo terráqueo: bola de resina con el mapa impreso y barnizada (el océano más liso que la
-  // tierra y las nubes) y un halo azul de atmósfera en el borde.
-  const earthMaps = drawEarth();
-  const earthColor = new THREE.CanvasTexture(earthMaps.color);
-  earthColor.colorSpace = THREE.SRGBColorSpace;
-  earthColor.anisotropy = 8;
-  const earthRough = new THREE.CanvasTexture(earthMaps.roughness);
+  // Globo terráqueo: bola de resina con la Blue Marble de la NASA impresa (relieve y fondo marino,
+  // diciembre de 2004, dominio público; public/textures/earth.webp, 2048 x 1024) y barnizada, con
+  // un halo azul de atmósfera en el borde. Bajo el barniz el mar es liso y la tierra mate: el mar
+  // se reconoce en la propia imagen porque es mucho más azul que rojo o verde (el hielo, blanco,
+  // no lo es).
+  const earthMap = new THREE.TextureLoader().load("/textures/earth.webp");
+  earthMap.colorSpace = THREE.SRGBColorSpace;
+  earthMap.anisotropy = 8;
   const earth = physical({
     name: "Charm_Earth",
-    map: earthColor,
-    roughnessMap: earthRough,
-    roughness: 1,
-    clearcoat: 0.7,
-    clearcoatRoughness: 0.05,
+    map: earthMap,
   });
+  const ground = texture(earthMap);
+  const water = smoothstep(1.25, 1.7, ground.b.div(max(max(ground.r, ground.g), 1e-3)));
+  earth.roughnessNode = mix(float(0.6), float(0.12), water);
   const facing = dot(normalView, positionViewDirection).clamp(0, 1);
   earth.emissiveNode = tint("#3f86ff").mul(pow(facing.oneMinus(), 3.5)).mul(0.55);
 
@@ -388,9 +388,9 @@ export function createCharmMaterials(environment = null) {
   // difusa (transmisión 0,7) para que conserve el color delante del fondo oscuro.
   const jelly = physical({
     name: "Charm_Jelly",
-    color: linear("#ff8fc0"),
+    color: linear("#ffffff"),
     roughness: 0.12,
-    transmission: 0.7,
+    transmission: 0.9,
     thickness: 0.035,
     ior: 1.5,
     attenuationColor: linear("#ff2e86"),
@@ -410,8 +410,7 @@ export function createCharmMaterials(environment = null) {
     dispose() {
       for (const m of Object.values(all)) m.dispose();
       labelMap.dispose();
-      earthColor.dispose();
-      earthRough.dispose();
+      earthMap.dispose();
     },
   };
 }

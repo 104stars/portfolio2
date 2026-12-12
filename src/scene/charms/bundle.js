@@ -53,7 +53,7 @@ export function ringCenter() {
  * junto a uno ancho se iba detrás de la cadena y quedaba tapado. El destello, plano, se enganchaba
  * en los eslabones si colgaba junto a la cadena; por eso va al final.
  *
- * El conjunto cuelga ~4 cm bajo el centro de la anilla (hasta y ≈ -0,785 en reposo, la Tierra): el suelo del
+ * El conjunto cuelga ~4 cm bajo el centro de la anilla (hasta y ≈ -0,80 en reposo, la Tierra): el suelo del
  * estudio está más abajo (ContactShadow.jsx) y el zoom hacia fuera lo encuadra entero (rig.js).
  */
 export const CHAIN_LINKS = 9;

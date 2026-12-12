@@ -48,11 +48,11 @@ function poolMaterial(width, depth, strength, theme, intensity) {
  * @param {object} props
  * @param {number} [props.width] ancho del plano (X)
  * @param {number} [props.depth] fondo del plano (Z)
- * @param {number} [props.y] altura del suelo: por debajo del llavero, que cuelga hasta ~-0,785
+ * @param {number} [props.y] altura del suelo: por debajo del llavero, que cuelga hasta ~-0,80
  *   (charms/bundle.js), para que nunca lo atraviese
  * @param {number} [props.floorGlow] intensidad del charco de luz
  */
-export function ContactShadow({ width = 3.6, depth = 2.2, y = -0.87, floorGlow = 0.11 }) {
+export function ContactShadow({ width = 3.6, depth = 2.2, y = -0.88, floorGlow = 0.11 }) {
   const { shadow, themeColor } = useStage();
 
   const parts = useMemo(() => {

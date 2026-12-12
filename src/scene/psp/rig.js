@@ -21,7 +21,7 @@ const FRAME = {
   /** Borde superior del PSP (mitad de su alto, medido sobre el modelo). */
   top: 0.37,
   /** Lo más bajo del llavero en reposo (medido en la escena). */
-  bottom: -0.79,
+  bottom: -0.8,
   margin: 0.06,
   /** El zoom hacia fuera llega hasta el mayor de: encuadre completo x `fitOut` o llavero x `unionOut`. */
   fitOut: 1.3,
