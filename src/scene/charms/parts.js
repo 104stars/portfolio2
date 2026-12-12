@@ -11,7 +11,7 @@
 // La argolla de los charms no tiene colisionador: queda dentro de su anilla de salto, pegada al
 // eslabón y a lo que cuelga a su lado, y como esos puntos de enganche son fijos, dos piezas que se
 // tocaran ahí no podrían apartarse y trabarían el llavero. Lo que choca es el cuerpo del charm.
-import { Group, Mesh, Vector3 } from "three";
+import { Group, Mesh, SphereGeometry, Vector3 } from "three";
 import {
   cdCaseGeometry,
   d6Geometry,
@@ -214,6 +214,32 @@ function cdCase() {
 }
 
 /**
+ * Globo terráqueo de resina (6,4 mm) con su armella en el polo norte del charm. El eje de la Tierra
+ * va inclinado 23,4° dentro de la bola, como en un globo de mesa; la cara de delante (+Z) muestra
+ * el Atlántico con América y África. Cuelga solo al final de la cadena: junto al carrete quedaba
+ * encajado entre la bola 8 y el corazón y el llavero temblaba en reposo. El tamaño sale de la
+ * física (8-16 semillas): a 6,0 y 6,6 mm temblaba al flotar; a 5,6 y 6,4 mm no.
+ */
+function earth() {
+  const r = mm(3.2);
+  const eye = screwEye({ top: r - mm(0.1) });
+  return {
+    name: "earth",
+    top: eye.anchorY,
+    mass: grams((4 / 3) * Math.PI * r ** 3, DENSITY.resin),
+    colliders: [{ type: "ball", radius: r }],
+    height: eye.anchorY + r,
+    build: (m) => {
+      const g = new Group();
+      const globe = mesh(new SphereGeometry(r, 96, 64), m.earth);
+      globe.rotation.z = -0.4084; // 23,4°: el norte se inclina hacia la derecha
+      g.add(globe, mesh(eye.geometry, m.steel));
+      return g;
+    },
+  };
+}
+
+/**
  * Carrete de película de 35 mm (Fujicolor 200) en miniatura, de pie, con la armella clavada en el
  * eje de la bobina y la etiqueta de frente (+Z); la boca de salida mira a un costado. Proporción de
  * la lata real (25 mm de diámetro por 46 de alto).
@@ -386,7 +412,7 @@ function heart() {
 }
 
 /** Charms disponibles por nombre. */
-export const CHARMS = { eightBall, d6: clearD6, cdCase, filmCanister, sparkle, puffyStar, heart };
+export const CHARMS = { eightBall, d6: clearD6, cdCase, filmCanister, earth, sparkle, puffyStar, heart };
 
 /**
  * Charm `name` con su anilla de salto, como una sola pieza. La anilla queda en el plano XY del

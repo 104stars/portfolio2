@@ -47,16 +47,16 @@ export function ringCenter() {
  * cámara y de canto; los charms cuelgan, cada uno con su anilla de salto, de los eslabones de canto
  * (índices impares), a la izquierda (`side` -1) o a la derecha (1), escalonados como en un llavero
  * de bolso: la caja de CD y el dado arriba, la estrella y la bola 8 en medio, el carrete solo en el
- * eslabón 5 (bajo la estrella) y, al final de la cadena, el destello y el corazón. Cada pareja junta
- * dos charms anchos o dos estrechos:
+ * eslabón 5 (bajo la estrella), el destello y el corazón en el 7 y, sola al final, la Tierra. Cada
+ * pareja junta dos charms anchos o dos estrechos:
  * dos anchos no caben uno delante del otro y se reparten a los lados; uno estrecho
  * junto a uno ancho se iba detrás de la cadena y quedaba tapado. El destello, plano, se enganchaba
  * en los eslabones si colgaba junto a la cadena; por eso va al final.
  *
- * El conjunto cuelga ~4 cm bajo el centro de la anilla (hasta y ≈ -0,79 en reposo): el suelo del
+ * El conjunto cuelga ~4 cm bajo el centro de la anilla (hasta y ≈ -0,785 en reposo, la Tierra): el suelo del
  * estudio está más abajo (ContactShadow.jsx) y el zoom hacia fuera lo encuadra entero (rig.js).
  */
-export const CHAIN_LINKS = 7;
+export const CHAIN_LINKS = 9;
 export const DANGLES = [
   { charm: "cdCase", loop: 1, side: -1 },
   { charm: "d6", loop: 1, side: 1 },
@@ -65,4 +65,5 @@ export const DANGLES = [
   { charm: "filmCanister", loop: 5, side: -1 },
   { charm: "sparkle", loop: 7, side: -1 },
   { charm: "heart", loop: 7, side: 1 },
+  { charm: "earth", loop: 9, side: -1 },
 ];

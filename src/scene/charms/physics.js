@@ -79,7 +79,8 @@ const MAX_STEPS = 32;
 /**
  * Pasos del mundo (subpasos incluidos) máximos por fotograma: tope de coste (~0,6 ms cada uno). Con
  * 128, un giro rápido encadenaba fotogramas de 100 ms: el fotograma lento traía un `dt` mayor, más
- * pasos y otro fotograma lento. Lo que no cabe se pierde (la simulación va a cámara lenta un momento).
+ * pasos y otro fotograma lento. Si no caben, se quitan subpasos y no pasos: perder tiempo dejaba el
+ * llavero a cámara lenta un momento en los fotogramas lentos, y se veía como un tirón.
  */
 const MAX_WORLD_STEPS = 32;
 /** Segundos que se simula al crear el llavero (con mucho rozamiento) para que empiece en reposo. */
@@ -781,13 +782,13 @@ export class CharmPhysics {
     _b.copy(this.lug).applyQuaternion(pose.quaternion).add(pose.position);
     const perStep = (_a.distanceTo(_b) * STEP) / dt;
     const needed = Math.ceil(perStep / LUG_STEP);
-    const sub = Math.min(MAX_SUBSTEPS, Math.max(1, needed));
+    const pending = Math.min(MAX_STEPS, Math.floor((this.clock - this.time) / STEP + 1e-9));
+    const sub = Math.max(1, Math.min(MAX_SUBSTEPS, needed, Math.floor(MAX_WORLD_STEPS / Math.max(1, pending))));
     this.world.timestep = STEP / sub;
     this.#measure(dt, pose);
-    const maxSteps = Math.min(MAX_STEPS, Math.floor(MAX_WORLD_STEPS / sub));
     let steps = 0;
     while (this.time + STEP <= this.clock + 1e-9) {
-      if (steps++ === maxSteps) {
+      if (steps++ === MAX_STEPS) {
         this.time = this.clock; // fotograma atascado: se pierde el resto, no se acelera la consola
         break;
       }

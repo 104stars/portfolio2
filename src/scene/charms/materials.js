@@ -1,6 +1,6 @@
 // Materiales de los charms (MeshPhysicalNodeMaterial + TSL). Cada uno imita su material real:
 // metal pulido, resina con barniz, acrílico transparente, gominola, y la caja de CD (poliestireno,
-// disco con su rejilla de difracción y cinta de papel) y el carrete de película (lata impresa).
+// disco con su rejilla de difracción y cinta de papel) el carrete de película (lata impresa) y el globo terráqueo.
 // El brillo sale del entorno del estudio (scene.environment) y de las luces directas.
 import * as THREE from "three/webgpu";
 import {
@@ -18,10 +18,13 @@ import {
   mix,
   modelWorldMatrix,
   mx_noise_float,
+  normalView,
   normalWorld,
   pmremTexture,
   positionLocal,
+  positionViewDirection,
   positionWorld,
+  pow,
   smoothstep,
   step,
   uniformArray,
@@ -29,6 +32,7 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
+import { drawEarth } from "./earthMap.js";
 
 const linear = (hex) => new THREE.Color(hex);
 // Ojo: vec3(new Color()) da negro en esta versión de TSL; los colores constantes van con color().
@@ -362,6 +366,24 @@ export function createCharmMaterials(environment = null) {
     sheenColor: linear("#b05a54"),
   });
 
+  // Globo terráqueo: bola de resina con el mapa impreso y barnizada (el océano más liso que la
+  // tierra y las nubes) y un halo azul de atmósfera en el borde.
+  const earthMaps = drawEarth();
+  const earthColor = new THREE.CanvasTexture(earthMaps.color);
+  earthColor.colorSpace = THREE.SRGBColorSpace;
+  earthColor.anisotropy = 8;
+  const earthRough = new THREE.CanvasTexture(earthMaps.roughness);
+  const earth = physical({
+    name: "Charm_Earth",
+    map: earthColor,
+    roughnessMap: earthRough,
+    roughness: 1,
+    clearcoat: 0.7,
+    clearcoatRoughness: 0.05,
+  });
+  const facing = dot(normalView, positionViewDirection).clamp(0, 1);
+  earth.emissiveNode = tint("#3f86ff").mul(pow(facing.oneMinus(), 3.5)).mul(0.55);
+
   // Estrella puffy: acrílico tipo gominola, brillante, rosa intenso donde es más gruesa. Algo de
   // difusa (transmisión 0,7) para que conserve el color delante del fondo oscuro.
   const jelly = physical({
@@ -376,7 +398,7 @@ export function createCharmMaterials(environment = null) {
     specularIntensity: 1,
   });
 
-  const all = { chrome, steel, steelRing, eightBall, clearAcrylic, pipPaint, jelly, casePlastic, trayHub, cdData, cdRing, tape, filmLabel, capPaint, spoolPlastic, felt };
+  const all = { chrome, steel, steelRing, eightBall, clearAcrylic, pipPaint, jelly, casePlastic, trayHub, cdData, cdRing, tape, filmLabel, capPaint, spoolPlastic, felt, earth };
   return {
     ...all,
     /** Sigue al entorno de la escena (se vuelve a hornear al ajustar el estudio). */
@@ -388,6 +410,8 @@ export function createCharmMaterials(environment = null) {
     dispose() {
       for (const m of Object.values(all)) m.dispose();
       labelMap.dispose();
+      earthColor.dispose();
+      earthRough.dispose();
     },
   };
 }
