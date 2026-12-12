@@ -1,6 +1,6 @@
 // Materiales de los charms (MeshPhysicalNodeMaterial + TSL). Cada uno imita su material real:
 // metal pulido, resina con barniz, acrílico transparente, gominola, y la caja de CD (poliestireno,
-// disco con su rejilla de difracción y cinta de papel).
+// disco con su rejilla de difracción y cinta de papel) y el carrete de película (lata impresa).
 // El brillo sale del entorno del estudio (scene.environment) y de las luces directas.
 import * as THREE from "three/webgpu";
 import {
@@ -152,6 +152,82 @@ function tapePaper() {
 }
 
 /**
+ * Etiqueta impresa del carrete (verde y blanco, como un Fujicolor 200), pintada en un canvas que
+ * envuelve el cilindro: u = 0,5 de frente y crece hacia +X (la boca está en u ≈ 0,76); arriba del
+ * canvas = arriba del carrete. Los textos van girados 90° (se leen de arriba abajo), como en la
+ * lata real. Posiciones medidas sobre la foto del usuario y pasadas de la proyección al ángulo.
+ */
+function filmLabelTexture() {
+  const W = 2048;
+  const H = 1024;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const green = "#14873a";
+  const white = "#f5f5f1";
+  const ink = "#141414";
+  const sans = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
+  const narrow = '"Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+
+  // Texto vertical centrado en la columna u, de y0 a y1 (px), con la altura de letra `cap` (px).
+  const vtext = (text, u, y0, y1, cap, { font = sans, weight = 900, fill = ink, fit = true } = {}) => {
+    ctx.save();
+    ctx.translate(u * W, (y0 + y1) / 2);
+    ctx.rotate(Math.PI / 2);
+    ctx.font = `${weight} ${cap / 0.72}px ${font}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = fill;
+    const w = ctx.measureText(text).width;
+    if (fit) ctx.scale((y1 - y0) / w, 1);
+    ctx.fillText(text, 0, cap * 0.04);
+    ctx.restore();
+  };
+  // Marco vertical de u0 a u1.
+  const box = (u0, u1, y0, y1, line) => {
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = line;
+    ctx.strokeRect(u0 * W, y0, (u1 - u0) * W, y1 - y0);
+  };
+
+  ctx.fillStyle = green;
+  ctx.fillRect(0, 0, W, H);
+
+  // Frente: panel blanco a la izquierda, "FUJIFILM" grande en el verde a la derecha.
+  ctx.fillStyle = white;
+  ctx.fillRect(0.325 * W, 0, 0.203 * W, H);
+  vtext("FUJIFILM", 0.614, 84, 960, 180, { fill: white });
+  vtext("200", 0.506, 358, 528, 64, { font: sans });
+  box(0.429, 0.465, 176, 854, 5);
+  vtext("FILM FOR COLOR PRINTS", 0.447, 205, 825, 40, { font: narrow, weight: 700 });
+  box(0.355, 0.386, 528, 790, 3);
+  vtext("CN-16 | C-41 | ISO 200", 0.3705, 545, 773, 19, { font: narrow, weight: 700 });
+  vtext("135-36  ·  24×36 mm  ·  DX", 0.398, 470, 850, 12, { font: narrow, weight: 400 });
+
+  // Detrás de la boca: código DX (cuadros de metal y pintura) en una franja clara.
+  ctx.fillStyle = "#cfd2d4";
+  ctx.fillRect(0.80 * W, 120, 0.05 * W, 784);
+  ctx.fillStyle = ink;
+  for (let i = 0; i < 12; i++) {
+    for (let j = 0; j < 2; j++) if ((i * 7 + j * 3) % 5 < 2 || (i + j) % 2 === 0) ctx.fillRect((0.80 + j * 0.025) * W, 120 + i * 65.3, 0.025 * W, 65.3);
+  }
+
+  // Dorso: otra banda blanca con la marca de la película y la sensibilidad grande.
+  ctx.fillStyle = white;
+  ctx.fillRect(0.0 * W, 0, 0.11 * W, H);
+  vtext("FUJICOLOR", 0.04, 120, 600, 70, { font: sans });
+  vtext("200", 0.085, 650, 900, 80, { font: sans, fill: green });
+  vtext("FUJIFILM", 0.2, 140, 900, 120, { fill: white });
+  vtext("36 EXP.", 0.29, 380, 640, 46, { font: sans, fill: white });
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/**
  * @param {THREE.Texture | null} environment  el entorno PMREM de la escena (para la iridiscencia
  *   del CD); `update` lo mantiene al día si el estudio se vuelve a hornear.
  */
@@ -258,6 +334,34 @@ export function createCharmMaterials(environment = null) {
   const tape = physical({ name: "Charm_Tape", roughness: 0.62, sheen: 0.4, sheenRoughness: 0.6, sheenColor: linear("#ff9a80") });
   tape.colorNode = tapePaper();
 
+  // Carrete: lata de acero con la etiqueta impresa y barnizada, tapas pintadas de negro brillante,
+  // bobina de plástico negro y el terciopelo de la boca.
+  const labelMap = filmLabelTexture();
+  const filmLabel = physical({
+    name: "Charm_FilmLabel",
+    map: labelMap,
+    roughness: 0.32,
+    clearcoat: 0.8,
+    clearcoatRoughness: 0.08,
+  });
+  const capPaint = physical({
+    name: "Charm_CapPaint",
+    color: linear("#0b0b0c"),
+    roughness: 0.25,
+    metalness: 0.3,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
+  });
+  const spoolPlastic = physical({ name: "Charm_SpoolPlastic", color: linear("#101012"), roughness: 0.38, clearcoat: 0.35, clearcoatRoughness: 0.2 });
+  const felt = physical({
+    name: "Charm_Felt",
+    color: linear("#3a1416"),
+    roughness: 1,
+    sheen: 1,
+    sheenRoughness: 0.55,
+    sheenColor: linear("#b05a54"),
+  });
+
   // Estrella puffy: acrílico tipo gominola, brillante, rosa intenso donde es más gruesa. Algo de
   // difusa (transmisión 0,7) para que conserve el color delante del fondo oscuro.
   const jelly = physical({
@@ -272,7 +376,7 @@ export function createCharmMaterials(environment = null) {
     specularIntensity: 1,
   });
 
-  const all = { chrome, steel, steelRing, eightBall, clearAcrylic, pipPaint, jelly, casePlastic, trayHub, cdData, cdRing, tape };
+  const all = { chrome, steel, steelRing, eightBall, clearAcrylic, pipPaint, jelly, casePlastic, trayHub, cdData, cdRing, tape, filmLabel, capPaint, spoolPlastic, felt };
   return {
     ...all,
     /** Sigue al entorno de la escena (se vuelve a hornear al ajustar el estudio). */
@@ -283,6 +387,7 @@ export function createCharmMaterials(environment = null) {
     },
     dispose() {
       for (const m of Object.values(all)) m.dispose();
+      labelMap.dispose();
     },
   };
 }

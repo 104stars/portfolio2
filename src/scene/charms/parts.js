@@ -16,6 +16,7 @@ import {
   cdCaseGeometry,
   d6Geometry,
   eightBallGeometry,
+  filmCanisterGeometry,
   heartGeometry,
   loopGeometry,
   mm,
@@ -26,7 +27,7 @@ import {
 } from "./geometry.js";
 
 /** Densidades (g/cm³). 1 unidad³ de escena = 1000 cm³. */
-const DENSITY = { steel: 7.8, zinc: 6.6, acrylic: 1.19, resin: 1.25, polystyrene: 1.05 };
+const DENSITY = { steel: 7.8, zinc: 6.6, acrylic: 1.19, resin: 1.25, polystyrene: 1.05, filmCanister: 1.1 };
 const grams = (volume, density) => volume * 1000 * density;
 
 /** Volumen del alambre de un aro (línea media de largo `length`, sección circular). */
@@ -213,6 +214,46 @@ function cdCase() {
 }
 
 /**
+ * Carrete de película de 35 mm (Fujicolor 200) en miniatura, de pie, con la armella clavada en el
+ * eje de la bobina y la etiqueta de frente (+Z); la boca de salida mira a un costado. Proporción de
+ * la lata real (25 mm de diámetro por 46 de alto).
+ */
+function filmCanister() {
+  const r = mm(2.35);
+  const height = mm(8.5);
+  const parts = filmCanisterGeometry({ r, height });
+  const eye = screwEye({ top: parts.top - mm(0.05) });
+  // Casco convexo: el cuerpo con el reborde de las tapas y la punta de la boca (la bobina y la
+  // armella quedan fuera, como la argolla de los demás charms).
+  const points = [];
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    for (const y of [-height / 2, height / 2]) points.push(Math.sin(a) * parts.rim, y, Math.cos(a) * parts.rim);
+  }
+  for (const y of [-parts.lipHalf, parts.lipHalf]) points.push(parts.lipTip.x, y, parts.lipTip.z);
+  return {
+    name: "filmCanister",
+    top: eye.anchorY,
+    // lata de acero fina con el rollo dentro: ~1,1 g/cm³ de media, como la real (~25 g)
+    mass: grams(Math.PI * r * r * height, DENSITY.filmCanister),
+    colliders: [{ type: "hull", points }],
+    height: eye.anchorY - parts.bottom,
+    build: (m) => {
+      const g = new Group();
+      g.add(
+        mesh(parts.label, m.filmLabel),
+        mesh(parts.caps, m.capPaint),
+        mesh(parts.lip, m.capPaint),
+        mesh(parts.felt, m.felt),
+        mesh(parts.spool, m.spoolPlastic),
+        mesh(eye.geometry, m.steel),
+      );
+      return g;
+    },
+  };
+}
+
+/**
  * Destello de cuatro puntas (✦) de metal pulido, abombado en el centro y de puntas largas y finas
  * (el de arriba y el de abajo más largos que los de los lados), con una anilla soldada en la punta
  * de arriba.
@@ -345,7 +386,7 @@ function heart() {
 }
 
 /** Charms disponibles por nombre. */
-export const CHARMS = { eightBall, d6: clearD6, cdCase, sparkle, puffyStar, heart };
+export const CHARMS = { eightBall, d6: clearD6, cdCase, filmCanister, sparkle, puffyStar, heart };
 
 /**
  * Charm `name` con su anilla de salto, como una sola pieza. La anilla queda en el plano XY del

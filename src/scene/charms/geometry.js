@@ -8,10 +8,12 @@ import {
   BufferGeometry,
   CylinderGeometry,
   ExtrudeGeometry,
+  LatheGeometry,
   RingGeometry,
   Shape,
   SphereGeometry,
   TorusGeometry,
+  Vector2,
   Vector3,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -324,6 +326,98 @@ export function cdCaseGeometry({ width, height, depth, round }) {
   ]);
 
   return { shell, ribs, data, stack, hub, tape, discCenter, R };
+}
+
+/**
+ * Carrete de película de 35 mm en miniatura (lata de acero con la película dentro), de pie: eje Y,
+ * radio `r` del cuerpo y alto `height` de tapa a tapa, con el eje de la bobina asomando arriba
+ * (`spoolH`) y un poco abajo. La boca de salida (dos pestañas de chapa con el terciopelo entre
+ * ellas) sale por el costado en `lipAngle` (0 = de frente, +Z; positivo hacia +X).
+ *
+ * Piezas aparte para darles su material:
+ * - `label`: el cuerpo, un cilindro abierto con UV para la etiqueta impresa: u = 0,5 de frente y
+ *   crece hacia +X; v = 1 arriba.
+ * - `caps`: las dos tapas engastadas, con el reborde abombado.
+ * - `spool`: los extremos de la bobina (arriba más largo, con un collarín; abajo un tetón).
+ * - `lip`: las pestañas de la boca; `felt`: el terciopelo que cierra el paso de la luz.
+ */
+export function filmCanisterGeometry({ r, height, capH = r * 0.24, spoolR = r * 0.42, spoolH = r * 0.42, lipAngle = 1.66 }) {
+  const yt = height / 2;
+  const bead = r * 0.035;
+
+  // Etiqueta entre los rebordes de las dos tapas.
+  const labelH = height - 2 * capH;
+  const label = new CylinderGeometry(r, r, labelH, 96, 1, true, -Math.PI, TAU);
+
+  // Tapa: centro algo hundido, sube al reborde, lo envuelve y baja por fuera hasta la etiqueta.
+  // Perfil de dentro afuera; la de abajo es la misma reflejada. LatheGeometry orienta las caras
+  // afuera si el perfil sube: el de arriba baja y va en orden inverso.
+  const profile = [
+    [spoolR * 1.04, -0.05 * r],
+    [r * 0.78, -0.045 * r],
+    [r * 0.86, -0.02 * r],
+    [r * 0.92, 0],
+    [r + bead * 0.7, -0.02 * r],
+    [r + bead, -0.07 * r],
+    [r + bead, -capH + 0.06 * r],
+    [r + bead * 0.5, -capH + 0.01 * r],
+    [r * 0.995, -capH],
+  ];
+  const cap = (sign) => {
+    const pts = profile.map(([x, y]) => new Vector2(x, sign * (yt + y)));
+    if (sign > 0) pts.reverse();
+    return new LatheGeometry(pts, 96);
+  };
+  const caps = mergeLoose([cap(1), cap(-1)]);
+
+  // Bobina: arriba un cilindro con collarín y la cara biselada; abajo un tetón corto.
+  const spoolTop = new LatheGeometry(
+    [
+      [0, yt + spoolH],
+      [spoolR * 0.9, yt + spoolH],
+      [spoolR, yt + spoolH - spoolR * 0.1],
+      [spoolR, yt + spoolH * 0.62],
+      [spoolR * 1.12, yt + spoolH * 0.55],
+      [spoolR * 1.12, yt + spoolH * 0.35],
+      [spoolR, yt + spoolH * 0.28],
+      [spoolR, yt - 0.05 * r],
+    ].map(([x, y]) => new Vector2(x, y)).reverse(),
+    48,
+  );
+  const stubR = spoolR * 0.7;
+  const stubH = spoolH * 0.25;
+  const spoolBottom = new LatheGeometry(
+    [
+      [spoolR * 1.04, -yt + 0.05 * r],
+      [stubR, -yt + 0.05 * r],
+      [stubR, -yt - stubH + stubR * 0.15],
+      [stubR * 0.85, -yt - stubH],
+      [0, -yt - stubH],
+    ].map(([x, y]) => new Vector2(x, y)).reverse(),
+    48,
+  );
+  const spool = mergeLoose([spoolTop, spoolBottom]);
+
+  // Boca: dos pestañas de chapa que salen del cuerpo y el terciopelo entre ellas, algo metido.
+  const out = r * 0.15;
+  const sheet = r * 0.07;
+  const slot = r * 0.11;
+  const lipH = labelH + capH * 0.9;
+  const along = (g, tangent, radial) => {
+    g.translate(tangent, 0, r + radial);
+    g.rotateY(lipAngle);
+    return g;
+  };
+  const lip = mergeLoose([
+    along(new RoundedBoxGeometry(sheet, lipH, out * 2, 2, sheet * 0.45), (slot + sheet) / 2, 0),
+    along(new RoundedBoxGeometry(sheet, lipH, out * 2, 2, sheet * 0.45), -(slot + sheet) / 2, 0),
+  ]);
+  const felt = along(new BoxGeometry(slot, lipH * 0.985, out * 1.7), 0, -out * 0.15);
+  felt.deleteAttribute("uv");
+
+  const rim = r + bead;
+  const lipTip = new Vector3(0, 0, r + out).applyAxisAngle(new Vector3(0, 1, 0), lipAngle);
+  return { label, caps, spool, lip, felt, rim, top: yt + spoolH, bottom: -yt - stubH, lipTip, lipHalf: lipH / 2 };
 }
 
 /**
