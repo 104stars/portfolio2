@@ -46,6 +46,15 @@ function createCharms(RAPIER, psp, pivot, scene) {
   const sync = () => objects.forEach((object, k) => physics.poseOf(k, pose, object.position, object.quaternion));
   sync();
 
+  // Lo que se anima por dentro de un charm (el relleno de la galaxia): `userData.tick(dt, cuerpo,
+  // gravedad del mundo de la simulación)` y `userData.dispose()`.
+  const animated = [];
+  objects.forEach((object, k) =>
+    object.traverse((o) => {
+      if (o.userData.tick) animated.push({ node: o, body: physics.items[k].body });
+    }),
+  );
+
   return {
     group,
     physics,
@@ -53,10 +62,12 @@ function createCharms(RAPIER, psp, pivot, scene) {
       materials.update(scene.environment);
       physics.step(dt, readPose(pivot, pose));
       sync();
+      for (const { node, body } of animated) node.userData.tick(dt, body, physics.world.gravity);
     },
     dispose() {
       physics.dispose();
       materials.dispose();
+      for (const { node } of animated) node.userData.dispose?.();
       group.traverse((o) => o.geometry?.dispose());
     },
   };

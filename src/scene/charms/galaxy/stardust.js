@@ -1,7 +1,6 @@
-// Polvo de estrellas del relleno líquido: el aspecto de la galaxia (miles de estrellas en nubes,
-// casi sin hueco vacío visto de lejos) movido por la física del líquido (liquid.js).
+// Estrellas sueltas de la galaxia: miles de puntos de luz en cúmulos que se mueven con el relleno.
 //
-// La física mueve unas pocas partículas de control (TRACERS); cada estrella va ligada a sus 3 más
+// La física (fluid.js) mueve unas pocas partículas de control; cada estrella va ligada a sus 3 más
 // cercanas (pesos por distancia + un desfase fijo) y se recoloca cada fotograma por interpolación:
 // el campo entero se deforma como el líquido sin simular miles de partículas. Cada fotograma se
 // vuelve a ligar una tanda de estrellas a sus vecinas actuales (si el líquido separa a sus tres
@@ -9,12 +8,11 @@
 //
 // Dibujo: un Sprite instanciado (posición de un buffer de almacenamiento por instanceIndex),
 // suma de luz (aditivo) y al bloom. Tamaño propio con un mínimo de píxeles conservando la energía:
-// de lejos las estrellas diminutas se funden en un resplandor continuo, como una galaxia.
+// de lejos las estrellas diminutas se funden en un resplandor, como una galaxia.
 import * as THREE from "three/webgpu";
 import {
   cameraProjectionMatrix,
   exp,
-  float,
   instanceIndex,
   instancedArray,
   max,
@@ -26,15 +24,13 @@ import {
   uv,
   vec4,
 } from "three/tsl";
-import { mm } from "../scene/charms/geometry.js";
+import { mm } from "../geometry.js";
 
 export const STARDUST = {
   /** Partículas de control que mueve la física. */
   tracers: 1000,
   /** Estrellas (puntos de luz). */
   stars: 9000,
-  /** Polvo nebular: manchas grandes y tenues que hacen el resplandor de fondo. */
-  dust: 900,
   /** Fracción de estrellas de acento (otro color). */
   accents: 0.03,
   /** Estrellas que se vuelven a ligar por fotograma. */
@@ -42,18 +38,12 @@ export const STARDUST = {
   /** Desfase máximo de una estrella respecto a la mezcla de sus vecinas (unidades). */
   maxOffset: mm(0.35),
   /** Radio del sprite (unidades): potencia, muchas pequeñas y pocas grandes. */
-  size: [mm(0.02), mm(0.1)],
-  dustSize: [mm(0.25), mm(0.6)],
+  size: [mm(0.008), mm(0.045)],
   /** Tamaño mínimo en píxeles (se conserva la energía: más grande, más tenue). */
-  minPixels: 1.5,
-  /** Brillo general de estrellas y polvo. */
-  intensity: 0.9,
-  dustIntensity: 0.03,
+  minPixels: 1,
+  intensity: 0.8,
   palette: ["#ff4fa8", "#ff7cc4", "#ff2f8f", "#ffb0dc", "#ffffff"],
   accentPalette: ["#8fdcff", "#ffd88a", "#b9a4ff"],
-  dustPalette: ["#2a4bff", "#6a3cff", "#ff3d9a", "#3b6bff", "#a04dff"],
-  /** Orden de dibujo (1,5: bajo una carcasa transparente, que va en 2). */
-  renderOrder: 1.5,
   /** Fracción de la luz que va al bloom. */
   glow: 0.55,
 };
@@ -120,43 +110,29 @@ const pick = (list) => new THREE.Color(list[Math.floor(Math.random() * list.leng
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /**
- * @param {object} field campo del hueco interior (con `distance`, resins.js)
- * @param {{ p: THREE.Vector3 }[]} tracers partículas de control (las mueve liquid.js)
- * @param {Partial<typeof STARDUST>} [options] cambios sobre STARDUST para esta variante
- * @returns {{ object: THREE.Object3D, update: () => void, stats: object }}
+ * @param {object} field campo del hueco interior (field.js)
+ * @param {{ p: THREE.Vector3 }[]} tracers partículas de control (las mueve fluid.js)
+ * @returns {{ object: THREE.Object3D, update: () => void, dispose: () => void }}
  */
-export function createStardust(field, tracers, options = {}) {
-  const STARDUST_ = { ...STARDUST, ...options };
+export function createStardust(field, tracers) {
   const margin = mm(0.06);
-  const starPts = scatterClouds(field, STARDUST_.stars, margin);
-  const dustPts = scatterClouds(field, STARDUST_.dust, mm(0.15), { floor: 0.1, contrast: 4, from: 0.4 });
-  const points = [...starPts, ...dustPts];
+  const points = scatterClouds(field, STARDUST.stars, margin);
   const N = points.length;
-  const nStars = starPts.length;
 
-  // datos por sprite: posición (la escribe update), color·brillo y [radio, fase, ritmo, polvo]
+  // datos por sprite: posición (la escribe update), color·brillo y [radio, fase, ritmo del centelleo]
   const pos = instancedArray(N, "vec4");
   const look = new Float32Array(N * 4);
   const shape = new Float32Array(N * 4);
   const c = new THREE.Color();
   for (let n = 0; n < N; n++) {
-    const dust = n >= nStars;
     const u = Math.random();
-    let size;
-    let bright;
-    if (dust) {
-      c.copy(pick(STARDUST_.dustPalette));
-      size = lerp(STARDUST_.dustSize[0], STARDUST_.dustSize[1], u);
-      bright = STARDUST_.dustIntensity;
-    } else {
-      const accent = Math.random() < STARDUST_.accents;
-      c.copy(pick(accent ? STARDUST_.accentPalette : STARDUST_.palette));
-      size = lerp(STARDUST_.size[0], STARDUST_.size[1], u ** 3);
-      bright = STARDUST_.intensity * (0.5 + 2.5 * u ** 4) * (accent ? 1.4 : 1);
-    }
+    const accent = Math.random() < STARDUST.accents;
+    c.copy(pick(accent ? STARDUST.accentPalette : STARDUST.palette));
+    const size = lerp(STARDUST.size[0], STARDUST.size[1], u ** 3);
+    const bright = STARDUST.intensity * (0.5 + 2.5 * u ** 4) * (accent ? 1.4 : 1);
     look.set([c.r * bright, c.g * bright, c.b * bright, 0], n * 4);
-    // fase y ritmo del centelleo (las grandes centellean más)
-    shape.set([size, Math.random() * 6.283, dust ? 0 : 1 + Math.random() * 3.5, dust ? 1 : 0], n * 4);
+    // las grandes centellean más
+    shape.set([size, Math.random() * 6.283, 1 + Math.random() * 3.5, 0], n * 4);
   }
   const lookNode = instancedArray(look, "vec4");
   const shapeNode = instancedArray(shape, "vec4");
@@ -169,24 +145,23 @@ export function createStardust(field, tracers, options = {}) {
   // radio en pantalla: el propio o un mínimo de píxeles
   const depth = modelViewMatrix.mul(vec4(center, 1)).z.negate();
   const pixel = depth.mul(2).div(cameraProjectionMatrix[1][1].mul(screenSize.y));
-  const radius = max(S.x, pixel.mul(STARDUST_.minPixels));
+  const radius = max(S.x, pixel.mul(STARDUST.minPixels));
   material.scaleNode = radius.mul(2);
   // energía constante: si el sprite crece por el mínimo de píxeles, se apaga en proporción
   const energy = S.x.div(radius).pow(2);
   const d = uv().sub(0.5).mul(2);
   const r2 = d.dot(d);
   const star = exp(r2.mul(-9)).add(exp(r2.mul(-2.5)).mul(0.18));
-  const soft = exp(r2.mul(-3)).mul(r2.oneMinus().max(0));
-  const profile = S.w.greaterThan(0.5).select(soft, star);
   const twinkle = sin(time.mul(S.z).add(S.y)).mul(0.35).add(0.65);
-  const light = L.xyz.mul(profile).mul(energy).mul(S.w.greaterThan(0.5).select(float(1), twinkle));
+  const light = L.xyz.mul(star).mul(energy).mul(twinkle);
   material.colorNode = vec4(light, 1);
-  material.mrtNode = mrt({ emissive: vec4(light.mul(STARDUST_.glow), 1) });
+  material.mrtNode = mrt({ emissive: vec4(light.mul(STARDUST.glow), 1) });
 
   const sprite = new THREE.Sprite(material);
   sprite.count = N;
   sprite.frustumCulled = false;
-  sprite.renderOrder = STARDUST_.renderOrder;
+  // después de la carcasa (ver index.js), sumando su luz por encima
+  sprite.renderOrder = 3;
 
   // --- ligadura a las partículas de control ----------------------------------------------------
   const T = tracers.length;
@@ -264,8 +239,8 @@ export function createStardust(field, tracers, options = {}) {
     let oy = y - by;
     let oz = z - bz;
     const len = Math.hypot(ox, oy, oz);
-    if (len > STARDUST_.maxOffset) {
-      const k = STARDUST_.maxOffset / len;
+    if (len > STARDUST.maxOffset) {
+      const k = STARDUST.maxOffset / len;
       ox *= k;
       oy *= k;
       oz *= k;
@@ -281,9 +256,7 @@ export function createStardust(field, tracers, options = {}) {
 
   const out = pos.value.array;
   let cursor = 0;
-  const stats = { ms: 0, sprites: N };
   const update = () => {
-    const t0 = performance.now();
     for (let n = 0; n < N; n++) {
       let x = off[n * 3];
       let y = off[n * 3 + 1];
@@ -310,15 +283,20 @@ export function createStardust(field, tracers, options = {}) {
     }
     // vuelve a ligar una tanda en su posición actual (sin salto)
     buildGrid();
-    for (let r = 0; r < STARDUST_.rebind; r++) {
+    for (let r = 0; r < STARDUST.rebind; r++) {
       const n = cursor;
       cursor = (cursor + 1) % N;
       bind(n, out[n * 4], out[n * 4 + 1], out[n * 4 + 2]);
     }
     clearGrid();
     pos.value.needsUpdate = true;
-    stats.ms += (performance.now() - t0 - stats.ms) * 0.05;
   };
   update();
-  return { object: sprite, update, stats, positions: out, count: nStars };
+  return {
+    object: sprite,
+    update,
+    dispose() {
+      material.dispose();
+    },
+  };
 }

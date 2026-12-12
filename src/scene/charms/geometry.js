@@ -639,7 +639,7 @@ export function puffyStarGeometry({ outer, inner, thickness, tipRadius, notchRad
   g.setIndex(idx);
   g.computeVertexNormals();
   const topY = outline.reduce((m, p) => Math.max(m, p.y), 0);
-  // `height(x, y)`: semigrosor en un punto del interior (para rellenar la estrella por dentro)
+  // `height(x, y)`: semigrosor en un punto del interior (el relleno de la galaxia, galaxy/field.js)
   return { geometry: g, outline, topY, height };
 }
 

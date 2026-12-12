@@ -384,21 +384,7 @@ export function createCharmMaterials(environment = null) {
   const facing = dot(normalView, positionViewDirection).clamp(0, 1);
   earth.emissiveNode = tint("#3f86ff").mul(pow(facing.oneMinus(), 3.5)).mul(0.55);
 
-  // Estrella puffy: acrílico tipo gominola, brillante, rosa intenso donde es más gruesa. Algo de
-  // difusa (transmisión 0,7) para que conserve el color delante del fondo oscuro.
-  const jelly = physical({
-    name: "Charm_Jelly",
-    color: linear("#ffffff"),
-    roughness: 0.12,
-    transmission: 0.9,
-    thickness: 0.035,
-    ior: 1.5,
-    attenuationColor: linear("#ff2e86"),
-    attenuationDistance: 0.035,
-    specularIntensity: 1,
-  });
-
-  const all = { chrome, steel, steelRing, eightBall, clearAcrylic, pipPaint, jelly, casePlastic, trayHub, cdData, cdRing, tape, filmLabel, capPaint, spoolPlastic, felt, earth };
+  const all = { chrome, steel, steelRing, eightBall, clearAcrylic, pipPaint, casePlastic, trayHub, cdData, cdRing, tape, filmLabel, capPaint, spoolPlastic, felt, earth };
   return {
     ...all,
     /** Sigue al entorno de la escena (se vuelve a hornear al ajustar el estudio). */

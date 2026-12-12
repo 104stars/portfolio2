@@ -1,4 +1,4 @@
-// Relleno "nebulosa de Orión" para la estrella de galaxia: volumen trazado en el shader.
+// Nebulosa de Orión dentro de la estrella de galaxia: volumen trazado en el shader.
 //
 // Como en la foto de Orión:
 // - gas de hidrógeno que emite en magenta/rosa, blanco-rosado cerca del núcleo (donde están las
@@ -67,7 +67,7 @@ export const ORION = {
 };
 
 /**
- * @param {object} field campo de alturas de la estrella (resins.js)
+ * @param {object} field campo de alturas de la estrella (field.js)
  * @returns {Node} vec4(luz emitida, transmitancia)
  */
 export function orionVolume(field, o = ORION) {

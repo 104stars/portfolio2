@@ -101,7 +101,7 @@ const SOLVER = { iterations: 8, contactFrequency: 40 };
  * un dado, y una pieza tan ligera entre dos pesadas hace que el solver no converja. Con estas
  * masas la diferencia no se ve.
  */
-export const MIN_MASS = { ring: 3, chain: 0.25, charm: 0.2 };
+const MIN_MASS = { ring: 3, chain: 0.25, charm: 0.2 };
 /**
  * Lo que #contain() deja a la anilla antes de corregirla (unidades): solape de su alambre con la
  * barra y recorrido más allá de los extremos de la ranura.
@@ -151,7 +151,7 @@ const groups = (kind) => (G[kind] << 16) | FILTER[kind];
  * del metal en las articulaciones y del aire. Tras un tirón el balanceo pierde la mitad de su
  * amplitud en ~1,4 s (ln 2 / (DAMPING / 2)).
  */
-export const DAMPING = 1;
+const DAMPING = 1;
 /**
  * Rozamiento seco (ver #damp): velocidad que pierde cada pieza por segundo respecto a la consola,
  * lineal (unidades/s²) y de giro (rad/s²), que se desvanece al acercarse a linearFade (unidades/s)
@@ -159,9 +159,9 @@ export const DAMPING = 1;
  * en un par de segundos en vez de apagarse sin acabar nunca. Constante (sin desvanecerse) acortaba
  * los balanceos a la mitad para parar lo mismo.
  */
-export const STICTION = { linear: 0.08, angular: 8, linearFade: 0.3, angularFade: 3 };
+const STICTION = { linear: 0.08, angular: 8, linearFade: 0.3, angularFade: 3 };
 /** Arrastre del aire y contacto (sin rebote). */
-export const BODY = { linearDamping: 0.08, angularDamping: 0.15, friction: 0.4, restitution: 0 };
+const BODY = { linearDamping: 0.08, angularDamping: 0.15, friction: 0.4, restitution: 0 };
 /**
  * Inclinación inicial (rad) de los charms hacia su lado, antes de asentarse, para que no empiecen
  * unos dentro de otros ni dentro de la cadena.
@@ -178,7 +178,7 @@ const SIDE_OFFSET = (CHAIN_LINK.wire + JUMP_RING.wire) / 2 + mm(0.06);
  *   se reparten a los lados de la cadena, como en una foto del llavero; la cadena entera sí se
  *   balancea hacia delante y atrás.
  */
-export const LIMITS = {
+const LIMITS = {
   jump: { twist: 0.5 },
   link: { twist: 0.35, tilt: 0.6 },
   charm: { swing: 0.2, twist: 0.5 },
@@ -254,7 +254,7 @@ function fits(n, limit) {
  * Factor que frena un vector de módulo `speed` en `loss` (sin pasar de 0), con la pérdida
  * desvaneciéndose linealmente hasta anularse en `speed = fade`.
  */
-export const slow = (speed, loss, fade) => {
+const slow = (speed, loss, fade) => {
   const l = loss * Math.max(0, 1 - speed / fade);
   return speed > l ? (speed - l) / speed : 0;
 };

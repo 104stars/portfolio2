@@ -25,6 +25,7 @@ import {
   sparkleGeometry,
   splitRingGeometry,
 } from "./geometry.js";
+import { createGalaxyFill } from "./galaxy/index.js";
 
 /** Densidades (g/cm³). 1 unidad³ de escena = 1000 cm³. */
 const DENSITY = { steel: 7.8, zinc: 6.6, acrylic: 1.19, resin: 1.25, polystyrene: 1.05, filmCanister: 1.1 };
@@ -334,10 +335,13 @@ function sparkle() {
   };
 }
 
-/** Estrella "puffy" de cinco puntas en acrílico translúcido brillante (tipo gominola). */
-/** Medidas de la estrella puffy (también las usa el laboratorio de resinas, src/lab). */
-export const PUFFY_STAR = { outer: mm(4.9), inner: mm(2.4), thickness: mm(3.1), tipRadius: mm(0.75), notchRadius: mm(0.7) };
+/** Medidas de la estrella puffy. */
+const PUFFY_STAR = { outer: mm(4.9), inner: mm(2.4), thickness: mm(3.1), tipRadius: mm(0.75), notchRadius: mm(0.7) };
 
+/**
+ * Estrella "puffy" de cinco puntas de resina con una galaxia dentro: la nebulosa de Orión animada
+ * y miles de estrellas sueltas que flotan y se revuelven al sacudirla (galaxy/).
+ */
 function puffyStar() {
   const { thickness } = PUFFY_STAR;
   const { geometry, outline, topY } = puffyStarGeometry(PUFFY_STAR);
@@ -361,7 +365,13 @@ function puffyStar() {
     height: eye.anchorY - low,
     build: (m) => {
       const g = new Group();
-      g.add(mesh(geometry, m.jelly), mesh(eye.geometry, m.steel));
+      const fill = createGalaxyFill(PUFFY_STAR);
+      const shell = mesh(geometry, fill.material);
+      shell.renderOrder = 2;
+      g.add(shell, fill.object, mesh(eye.geometry, m.steel));
+      // lo anima Charms.jsx (con el cuerpo del charm) y lo libera al desmontar
+      g.userData.tick = fill.update;
+      g.userData.dispose = fill.dispose;
       return g;
     },
   };
