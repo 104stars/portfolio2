@@ -1,43 +1,38 @@
 // Materiales de los charms (MeshPhysicalNodeMaterial + TSL). Cada uno imita su material real:
-// metal pulido, resina con barniz, acrílico transparente y esmerilado y gominola.
+// metal pulido, resina con barniz, acrílico transparente, gominola, y la caja de CD (poliestireno,
+// disco con su rejilla de difracción y cinta de papel).
 // El brillo sale del entorno del estudio (scene.environment) y de las luces directas.
 import * as THREE from "three/webgpu";
-import { Fn, color, dot, float, fwidth, max, min, mix, positionLocal, smoothstep, step, texture, uv, vec2, vec3 } from "three/tsl";
+import {
+  Fn,
+  Loop,
+  cameraPosition,
+  color,
+  dot,
+  float,
+  fwidth,
+  length,
+  materialEnvIntensity,
+  max,
+  min,
+  mix,
+  modelWorldMatrix,
+  mx_noise_float,
+  normalWorld,
+  pmremTexture,
+  positionLocal,
+  positionWorld,
+  smoothstep,
+  step,
+  uniformArray,
+  vec2,
+  vec3,
+  vec4,
+} from "three/tsl";
 
 const linear = (hex) => new THREE.Color(hex);
 // Ojo: vec3(new Color()) da negro en esta versión de TSL; los colores constantes van con color().
 const tint = (hex) => color(linear(hex));
-
-/**
- * Atlas de números del d20: 5x5 celdas, números 1..20 en las 20 primeras (blanco sobre negro).
- * El 6 y el 9 llevan un guion debajo, como en los dados reales.
- */
-function digitAtlas() {
-  const size = 1024;
-  const cell = size / 5;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#000";
-  ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = "#fff";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  for (let n = 1; n <= 20; n++) {
-    const col = (n - 1) % 5;
-    const row = Math.floor((n - 1) / 5);
-    const cx = (col + 0.5) * cell;
-    const cy = (row + 0.5) * cell;
-    const text = String(n);
-    ctx.font = `750 ${Math.round(cell * (text.length > 1 ? 0.33 : 0.38))}px "Manrope Variable", sans-serif`;
-    ctx.fillText(text, cx, cy + cell * 0.02);
-    if (n === 6 || n === 9) ctx.fillRect(cx - cell * 0.07, cy + cell * 0.19, cell * 0.14, cell * 0.035);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
 
 /**
  * Calcomanía de la bola 8 pintada en el shader: círculo marfil y un "8" de dos anillos (SDF), en
@@ -66,7 +61,101 @@ function eightBallColor(axis = new THREE.Vector3(0.05, 0.16, 1).normalize()) {
   })();
 }
 
-export function createCharmMaterials() {
+/**
+ * Respuesta RGB (lineal) de una longitud de onda (nm): ajuste de Wyman, Sloan y Shirley (2013) de
+ * las funciones del observador CIE 1931, pasado a sRGB lineal y sin negativos.
+ */
+function spectrumRGB(nm) {
+  const g = (mu, s1, s2) => Math.exp(-0.5 * ((nm - mu) / (nm < mu ? s1 : s2)) ** 2);
+  const X = 1.056 * g(599.8, 37.9, 31.0) + 0.362 * g(442.0, 16.0, 26.7) - 0.065 * g(501.1, 20.4, 26.2);
+  const Y = 0.821 * g(568.8, 46.9, 40.5) + 0.286 * g(530.9, 16.3, 31.1);
+  const Z = 1.217 * g(437.0, 11.8, 36.0) + 0.681 * g(459.0, 26.0, 13.8);
+  return [
+    Math.max(0, 3.2406 * X - 1.5372 * Y - 0.4986 * Z),
+    Math.max(0, -0.9689 * X + 1.8758 * Y + 0.0415 * Z),
+    Math.max(0, 0.0557 * X - 0.204 * Y + 1.057 * Z),
+  ];
+}
+
+/** Longitudes de onda repartidas en el visible, con pesos RGB que suman blanco entre todas. */
+function spectralSamples(count, from = 405, to = 695) {
+  const nms = Array.from({ length: count }, (_, i) => from + ((i + 0.5) / count) * (to - from));
+  const rgb = nms.map(spectrumRGB);
+  const sum = [0, 1, 2].map((c) => rgb.reduce((t, w) => t + w[c], 0));
+  return nms.map((nm, i) => ({ nm, weight: rgb[i].map((w, c) => w / sum[c]) }));
+}
+
+/**
+ * Iridiscencia de un CD: la capa de aluminio lleva una pista en espiral de 1,6 µm de paso, una
+ * rejilla de difracción cuyas líneas son círculos alrededor del centro. La luz que llega al ojo en
+ * el orden m con longitud de onda λ viene de la dirección del reflejo especular desplazada m·λ/d a
+ * lo largo del radio (en el plano del disco): por eso cada zona brillante del estudio se abre en un
+ * abanico de colores a lo largo del radio y el disco muestra sus sectores de arcoíris, que giran al
+ * moverlo, como en la foto. Se muestrea el entorno horneado (`env`) en esa dirección para varias λ
+ * y los órdenes ±1 y ±2; el orden 0 (el espejo) lo pone el propio material metálico.
+ *
+ * Va en `emissiveNode` (se suma a la luz que ya calcula el material) y escala con la intensidad
+ * del entorno. El disco tiene su origen en el centro, así que el radio sale de `positionLocal`.
+ * Devuelve el nodo y la consulta al entorno (`env.value` se cambia si se vuelve a hornear).
+ */
+function cdDiffraction(environment, { pitch = 1600, blur = 0.08, orders = [[1, 0.4, 9], [2, 0.16, 6]] } = {}) {
+  // Una entrada por (orden, signo, λ): desplazamiento en el plano y peso RGB. Todo en un bucle con
+  // una sola consulta al entorno: cada pmremTexture ocupa un sampler y hay 16 por etapa.
+  const shifts = [];
+  const weights = [];
+  for (const [m, efficiency, count] of orders) {
+    for (const { nm, weight } of spectralSamples(count)) {
+      for (const sign of [1, -1]) {
+        shifts.push((sign * m * nm) / pitch);
+        weights.push(new THREE.Vector3(...weight).multiplyScalar(efficiency * 0.5));
+      }
+    }
+  }
+  const shiftArray = uniformArray(shifts, "float");
+  const weightArray = uniformArray(weights, "vec3");
+  const L = vec3(0, 0, 1).toVar("cdLight");
+  const env = pmremTexture(environment, L, float(blur));
+  const node = Fn(() => {
+    const n = normalWorld.toVar();
+    const V = cameraPosition.sub(positionWorld).normalize();
+    const R = V.negate().reflect(n);
+    // dirección de la rejilla: el radio del disco en el mundo, dentro del plano tangente
+    const radial = positionLocal.xy.div(max(length(positionLocal.xy), 1e-6));
+    const gw = modelWorldMatrix.mul(vec4(radial, 0, 0)).xyz;
+    const g = gw.sub(n.mul(dot(gw, n))).normalize().toVar();
+    const Rt = R.sub(n.mul(dot(R, n))).toVar();
+    const sum = vec3(0).toVar();
+    Loop(shifts.length, ({ i }) => {
+      const Lt = Rt.add(g.mul(shiftArray.element(i)));
+      const t2 = dot(Lt, Lt);
+      // más allá de 90° esa luz no existe (onda evanescente)
+      L.assign(Lt.add(n.mul(max(float(1).sub(t2), 0).sqrt())));
+      sum.addAssign(env.mul(weightArray.element(i)).mul(step(t2, 1)));
+    });
+    return sum.mul(materialEnvIntensity);
+  })();
+  return { node, env };
+}
+
+/** Papel de la cinta roja: rojo bermellón mate con fibras y algo gastado en el borde. */
+function tapePaper() {
+  const base = tint("#e8301a");
+  const darker = tint("#b8170a");
+  const worn = tint("#f06a4f");
+  return Fn(() => {
+    const p = positionLocal.mul(9000);
+    const fibers = mx_noise_float(vec3(p.x.mul(0.35), p.y.mul(2.2), p.z)).mul(0.5).add(0.5);
+    const blotch = mx_noise_float(positionLocal.mul(1800)).mul(0.5).add(0.5);
+    const c = mix(darker, base, smoothstep(0.15, 0.85, fibers.mul(0.6).add(blotch.mul(0.4))));
+    return mix(c, worn, smoothstep(0.78, 0.95, blotch).mul(0.35));
+  })();
+}
+
+/**
+ * @param {THREE.Texture | null} environment  el entorno PMREM de la escena (para la iridiscencia
+ *   del CD); `update` lo mantiene al día si el estudio se vuelve a hornear.
+ */
+export function createCharmMaterials(environment = null) {
   const physical = (o) => new THREE.MeshPhysicalNodeMaterial(o);
 
   // Metales: cromo de joyería (muy reflectante) y acero de los herrajes, algo más mate.
@@ -88,7 +177,7 @@ export function createCharmMaterials() {
 
   // Dado transparente: acrílico pulido (IOR 1,49) con un leve tinte frío y algo de dispersión.
   // La transmisión solo refracta lo opaco (la cadena, la bola 8, los puntos): lo que está detrás y
-  // también es transmisivo (el d20, la estrella) no entra en esa captura y el dado lo tapaba
+  // también es transmisivo (la caja de CD, la estrella) no entra en esa captura y el dado lo tapaba
   // entero. Con `opacity` < 1 el dado se mezcla además con lo que ya está dibujado detrás.
   const clearAcrylic = physical({
     name: "Charm_ClearAcrylic",
@@ -107,24 +196,67 @@ export function createCharmMaterials() {
   // Pintura de los puntos (los del fondo se ven a través del dado).
   const pipPaint = physical({ name: "Charm_PipPaint", color: linear("#f7f7f5"), roughness: 0.45, side: THREE.DoubleSide });
 
-  // d20: acrílico esmerilado lila con números dorados, opacos y metálicos. El esmerilado dispersa
-  // la luz dentro de la pieza: con transmisión pura se vería solo el fondo oscuro a través, así que
-  // parte de la luz se queda como difusa lechosa (transmisión 0,6).
-  const atlas = digitAtlas();
-  const frostedAcrylic = physical({
-    name: "Charm_FrostedAcrylic",
-    roughness: 0.46,
+  // Caja de CD: poliestireno cristal (IOR 1,59) pulido de molde, con un brillo de espejo. Sin
+  // rugosidad ni grosor de refracción: lo de dentro se ve nítido (con rugosidad la transmisión lo
+  // emborronaba como plástico esmerilado). Un barniz sin rugosidad duplica el reflejo, y el entorno
+  // reflejado va más fuerte que en el resto (envMapIntensity): con el estudio oscuro, un plástico
+  // con un 5 % de reflejo apenas se veía.
+  const casePlastic = physical({
+    name: "Charm_CasePlastic",
+    color: linear("#ffffff"),
+    roughness: 0,
     transmission: 1,
-    thickness: 0.06,
-    ior: 1.49,
-    attenuationColor: linear("#a98cff"),
-    attenuationDistance: 0.07,
+    transparent: true,
+    opacity: 0.6,
+    thickness: 0,
+    ior: 1.59,
+    attenuationColor: linear("#d8e6ee"),
+    attenuationDistance: 0.1,
+    specularIntensity: 1,
+    clearcoat: 1,
+    clearcoatRoughness: 0,
+    envMap: environment,
+    envMapIntensity: 2.6,
   });
-  const ink = texture(atlas, uv()).r;
-  frostedAcrylic.colorNode = mix(tint("#e4d8ff"), tint("#e0b25a"), ink);
-  frostedAcrylic.metalnessNode = ink;
-  frostedAcrylic.roughnessNode = mix(float(0.46), float(0.28), ink);
-  frostedAcrylic.transmissionNode = ink.oneMinus().mul(0.6);
+  // Roseta de la bandeja: el mismo plástico, translúcido y lechoso.
+  const trayHub = physical({
+    name: "Charm_TrayHub",
+    color: linear("#f4f6f8"),
+    roughness: 0.3,
+    transmission: 0.2,
+    thickness: 0.01,
+    ior: 1.59,
+    sheen: 0.5,
+    sheenRoughness: 0.4,
+    sheenColor: linear("#ffffff"),
+  });
+
+  // Disco: aluminio bajo policarbonato. El espejo (orden 0) es el metal, algo más oscuro que el
+  // cromo porque parte de la luz se va a los órdenes de difracción, con la laca del policarbonato
+  // encima; el arcoíris lo añade cdDiffraction.
+  // (un cubo vacío mientras no haya entorno: PMREMNode lo da por "no listo" y no muestrea nada)
+  const { node: diffraction, env } = cdDiffraction(environment ?? new THREE.CubeTexture());
+  const cdData = physical({
+    name: "Charm_CdData",
+    color: linear("#b9bdc2"),
+    metalness: 1,
+    roughness: 0.07,
+    clearcoat: 1,
+    clearcoatRoughness: 0.02,
+  });
+  cdData.emissiveNode = diffraction;
+  // Anillo de apilado del disco: policarbonato ahumado, casi negro y brillante.
+  const cdRing = physical({
+    name: "Charm_CdRing",
+    color: linear("#0c0e12"),
+    roughness: 0.18,
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+  });
+
+  // Cinta roja: papel adhesivo mate.
+  const tape = physical({ name: "Charm_Tape", roughness: 0.62, sheen: 0.4, sheenRoughness: 0.6, sheenColor: linear("#ff9a80") });
+  tape.colorNode = tapePaper();
 
   // Estrella puffy: acrílico tipo gominola, brillante, rosa intenso donde es más gruesa. Algo de
   // difusa (transmisión 0,7) para que conserve el color delante del fondo oscuro.
@@ -140,12 +272,17 @@ export function createCharmMaterials() {
     specularIntensity: 1,
   });
 
-  const all = { chrome, steel, steelRing, eightBall, clearAcrylic, pipPaint, frostedAcrylic, jelly };
+  const all = { chrome, steel, steelRing, eightBall, clearAcrylic, pipPaint, jelly, casePlastic, trayHub, cdData, cdRing, tape };
   return {
     ...all,
+    /** Sigue al entorno de la escena (se vuelve a hornear al ajustar el estudio). */
+    update(environment) {
+      if (!environment || env.value === environment) return;
+      env.value = environment;
+      casePlastic.envMap = environment;
+    },
     dispose() {
       for (const m of Object.values(all)) m.dispose();
-      atlas.dispose();
     },
   };
 }

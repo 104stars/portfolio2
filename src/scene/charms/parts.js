@@ -13,7 +13,7 @@
 // tocaran ahí no podrían apartarse y trabarían el llavero. Lo que choca es el cuerpo del charm.
 import { Group, Mesh, Vector3 } from "three";
 import {
-  d20Geometry,
+  cdCaseGeometry,
   d6Geometry,
   eightBallGeometry,
   heartGeometry,
@@ -26,7 +26,7 @@ import {
 } from "./geometry.js";
 
 /** Densidades (g/cm³). 1 unidad³ de escena = 1000 cm³. */
-const DENSITY = { steel: 7.8, zinc: 6.6, acrylic: 1.19, resin: 1.25 };
+const DENSITY = { steel: 7.8, zinc: 6.6, acrylic: 1.19, resin: 1.25, polystyrene: 1.05 };
 const grams = (volume, density) => volume * 1000 * density;
 
 /** Volumen del alambre de un aro (línea media de largo `length`, sección circular). */
@@ -176,25 +176,37 @@ function clearD6() {
   };
 }
 
-/** Dado de 20 caras en acrílico esmerilado, con números dorados; cuelga de un vértice. */
-function frostedD20() {
-  const rc = mm(4.65);
-  const { geometry } = d20Geometry(rc);
-  let maxY = -Infinity;
-  const p = geometry.attributes.position;
-  for (let i = 0; i < p.count; i++) maxY = Math.max(maxY, p.getY(i));
-  const eye = screwEye({ top: maxY - mm(0.05) });
-  // volumen de un icosaedro de radio circunscrito rc
-  const a = rc / Math.sin((2 * Math.PI) / 5);
+/**
+ * Caja de CD en miniatura con el disco de Yeezus: caja transparente, disco sin etiqueta y la tira
+ * de cinta roja en el canto derecho. Cuelga de una armella en el centro del canto de arriba, con
+ * la cara (+Z) al frente como el destello y el corazón. Proporción de una caja real (142 x 125 mm);
+ * de grosor, algo más que a escala (sería una lámina de 0,7 mm).
+ */
+function cdCase() {
+  const width = mm(8.8);
+  const height = mm(7.75);
+  const depth = mm(1.1);
+  const round = mm(0.2);
+  const parts = cdCaseGeometry({ width, height, depth, round });
+  const eye = screwEye({ top: height / 2 - mm(0.05) });
   return {
-    name: "d20",
+    name: "cdCase",
     top: eye.anchorY,
-    mass: grams((5 / 12) * (3 + Math.sqrt(5)) * a ** 3, DENSITY.acrylic),
-    colliders: [{ type: "hull", points: pointsOf(geometry) }],
-    height: eye.anchorY + rc,
+    // poliestireno (1,05 g/cm³) moldeado hueco, como las cajas reales: ~45 % de la caja maciza
+    mass: grams(width * height * depth * 0.45, DENSITY.polystyrene),
+    colliders: [{ type: "roundCuboid", half: [width / 2 - round, height / 2 - round, depth / 2 - round], radius: round }],
+    height: eye.anchorY + height / 2,
     build: (m) => {
       const g = new Group();
-      g.add(mesh(geometry, m.frostedAcrylic), mesh(eye.geometry, m.steel));
+      const disc = new Group();
+      disc.position.copy(parts.discCenter);
+      disc.add(mesh(parts.data, m.cdData), mesh(parts.stack, m.cdRing));
+      // la caja se dibuja después de lo que lleva dentro (es transparente)
+      const shell = mesh(parts.shell, m.casePlastic);
+      shell.renderOrder = 1;
+      const ribs = mesh(parts.ribs, m.casePlastic);
+      ribs.renderOrder = 1;
+      g.add(disc, mesh(parts.hub, m.trayHub), mesh(parts.tape, m.tape), ribs, shell, mesh(eye.geometry, m.steel));
       return g;
     },
   };
@@ -333,7 +345,7 @@ function heart() {
 }
 
 /** Charms disponibles por nombre. */
-export const CHARMS = { eightBall, d6: clearD6, d20: frostedD20, sparkle, puffyStar, heart };
+export const CHARMS = { eightBall, d6: clearD6, cdCase, sparkle, puffyStar, heart };
 
 /**
  * Charm `name` con su anilla de salto, como una sola pieza. La anilla queda en el plano XY del

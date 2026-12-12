@@ -2,7 +2,18 @@
 // Convención de cada pieza: cuelga a lo largo de -Y, su cara frontal mira a +Z y su argolla (o
 // el eslabón) queda arriba. Importa "three" (en la app es un alias de three/webgpu) para que las
 // mismas funciones sirvan en las pruebas de física con Node.
-import { BufferAttribute, BufferGeometry, IcosahedronGeometry, SphereGeometry, Vector3, CylinderGeometry } from "three";
+import {
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  CylinderGeometry,
+  ExtrudeGeometry,
+  RingGeometry,
+  Shape,
+  SphereGeometry,
+  TorusGeometry,
+  Vector3,
+} from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -236,151 +247,83 @@ export function d6Geometry(edge, radius) {
   return { body, pips };
 }
 
+/** Mezcla geometrías dispares (con y sin índice, con y sin UV) en una sin índice. */
+const mergeLoose = (list) => mergeGeometries(list.map((g) => (g.deleteAttribute("uv"), g.index ? g.toNonIndexed() : g)));
+
+/** Corona plana (disco con agujero) de radios r0..r1 y grosor t, centrada en el origen (plano XY). */
+function annulus(r0, r1, t, segments = 160) {
+  const top = new RingGeometry(r0, r1, segments, 1).translate(0, 0, t / 2);
+  const bottom = new RingGeometry(r0, r1, segments, 1).rotateY(Math.PI).translate(0, 0, -t / 2);
+  const outer = new CylinderGeometry(r1, r1, t, segments, 1, true).rotateX(Math.PI / 2);
+  const inner = new CylinderGeometry(r0, r0, t, segments, 1, true).rotateX(Math.PI / 2);
+  inner.scale(-1, 1, 1); // caras hacia el agujero
+  return mergeLoose([top, bottom, outer, inner]);
+}
+
 /**
- * Icosaedro (dado de 20) con aristas biseladas, colgado de un vértice (+Y) y con una cara
- * mirando al frente. Las caras principales llevan UV hacia la celda de su número en un atlas de
- * 5x5 celdas (números 1..20 en las 20 primeras; la última fila vacía para los biseles). Caras
- * opuestas suman 21, como en un dado real. Devuelve también los números por cara.
+ * Caja de CD (jewel case) en miniatura con su disco dentro, como la portada de Yeezus: caja de
+ * plástico transparente, el disco sin etiqueta y una tira de cinta roja que envuelve el canto
+ * derecho. Plano XY mirando a +Z, centrado en el origen; el lomo (bisagra) a la izquierda.
+ * Posiciones medidas sobre la portada: disco de radio 0,46 de la altura y centrado (un 1 % a la
+ * derecha), cinta del 34 % al 68 % de la altura desde arriba y desde el 70 % del ancho.
+ *
+ * Piezas aparte para darles su material:
+ * - `shell`: la caja; `ribs`: relieves de plástico (bisagra del lomo y el aro de la bandeja).
+ * - `data`: la zona grabada del disco (espejo con la pista); `stack`: el anillo de apilado
+ *   (policarbonato ahumado). Las dos con el origen en el centro del disco (colócalas en
+ *   `discCenter`): el shader de difracción saca el radio de la posición local. Lo demás del disco
+ *   es policarbonato transparente y no se dibuja aparte.
+ * - `hub`: la roseta de la bandeja, que asoma por el centro del disco.
+ * - `tape`: la cinta (delante, canto y detrás).
  */
-export function d20Geometry(circumradius, bevel = 0.11) {
-  const ico = mergeVertices(new IcosahedronGeometry(1, 0).deleteAttribute("normal").deleteAttribute("uv"));
-  const P = ico.attributes.position;
-  const verts = [];
-  for (let i = 0; i < P.count; i++) verts.push(new Vector3().fromBufferAttribute(P, i));
-  const faces = [];
-  const I = ico.index.array;
-  for (let i = 0; i < I.length; i += 3) {
-    let [a, b, c] = [I[i], I[i + 1], I[i + 2]];
-    const n = new Vector3().subVectors(verts[b], verts[a]).cross(new Vector3().subVectors(verts[c], verts[a]));
-    const centroid = verts[a].clone().add(verts[b]).add(verts[c]).divideScalar(3);
-    if (n.dot(centroid) < 0) [b, c] = [c, b];
-    faces.push({ v: [a, b, c], centroid, normal: centroid.clone().normalize() });
+export function cdCaseGeometry({ width, height, depth, round }) {
+  const shell = new RoundedBoxGeometry(width, height, depth, 3, round);
+
+  const discCenter = new Vector3(0.01 * width, 0, 0);
+  const R = 0.46 * height;
+  const t = Math.max(depth * 0.06, mm(0.06));
+  const data = annulus(0.4 * R, 0.965 * R, t);
+  const stack = annulus(0.3 * R, 0.375 * R, t * 1.2, 96);
+
+  // Roseta: corona dentada (los dientes que sujetan el disco) alrededor de un botón central.
+  const teeth = 12;
+  const hubR = 0.29 * R;
+  const shape = new Shape();
+  for (let i = 0; i <= teeth * 8; i++) {
+    const a = (i / (teeth * 8)) * TAU;
+    const tooth = 0.5 + 0.5 * Math.cos(a * teeth);
+    const r = hubR * (0.86 + 0.14 * tooth ** 3);
+    if (i === 0) shape.moveTo(r, 0);
+    else shape.lineTo(r * Math.cos(a), r * Math.sin(a));
   }
+  const ring = new ExtrudeGeometry(shape, { depth: t * 2.5, bevelEnabled: false, curveSegments: 1 });
+  ring.translate(0, 0, -t * 1.25);
+  const button = new CylinderGeometry(hubR * 0.42, hubR * 0.42, t * 3.4, 32).rotateX(Math.PI / 2);
+  const hub = mergeLoose([ring, button]);
+  hub.translate(discCenter.x, discCenter.y, -t * 0.4);
 
-  // Orientación: el vértice 0 arriba y la cara más frontal mirando a +Z.
-  const top = verts[0].clone().normalize();
-  const qUp = new Vector3(0, 1, 0);
-  const align = (() => {
-    // rotación que lleva `top` a +Y (Rodrigues)
-    const axis = new Vector3().crossVectors(top, qUp);
-    const s = axis.length();
-    const c = top.dot(qUp);
-    if (s < 1e-6) return (v) => v.clone();
-    axis.divideScalar(s);
-    const ang = Math.atan2(s, c);
-    return (v) => v.clone().applyAxisAngle(axis, ang);
-  })();
-  let rv = verts.map(align);
-  let rf = faces.map((f) => ({ ...f, centroid: align(f.centroid), normal: align(f.normal) }));
-  // giro sobre Y para que una cara del ecuador superior mire al frente
-  const best = rf.reduce((m, f) => (f.normal.z > m.normal.z ? f : m), rf[0]);
-  const yaw = -Math.atan2(best.normal.x, best.normal.z);
-  rv = rv.map((v) => v.clone().applyAxisAngle(qUp, yaw));
-  rf = rf.map((f) => ({ ...f, centroid: f.centroid.clone().applyAxisAngle(qUp, yaw), normal: f.normal.clone().applyAxisAngle(qUp, yaw) }));
+  // Relieves: dos nervios verticales en la bisagra del lomo y el aro de la bandeja bajo el disco.
+  const spine = 0.115 * width;
+  const rib = (x) => new BoxGeometry(0.012 * width, height - 2 * round, depth * 0.9).translate(x, 0, 0);
+  const trayRing = new TorusGeometry(R * 1.015, depth * 0.035, 6, 96).translate(discCenter.x, discCenter.y, -depth * 0.22);
+  const ribs = mergeLoose([rib(-width / 2 + spine * 0.4), rib(-width / 2 + spine), trayRing]);
 
-  // Números: caras opuestas suman 21. Se reparten por altura para que se lean variados.
-  const order = rf.map((f, i) => i).sort((i, j) => rf[j].normal.y - rf[i].normal.y || rf[j].normal.z - rf[i].normal.z);
-  const numbers = new Array(20).fill(0);
-  const seq = [20, 8, 14, 2, 17, 11, 5, 19, 13, 7];
-  let k = 0;
-  for (const i of order) {
-    if (numbers[i]) continue;
-    const opp = rf.findIndex((f) => f.normal.dot(rf[i].normal) < -0.999);
-    numbers[i] = seq[k];
-    numbers[opp] = 21 - seq[k];
-    k++;
-  }
+  // Cinta: algo despegada de la caja para que no parpadee contra ella.
+  const tapeT = mm(0.035);
+  const gap = mm(0.01);
+  const x0 = -width / 2 + 0.7 * width;
+  const y0 = height / 2 - 0.68 * height;
+  const y1 = height / 2 - 0.34 * height;
+  const len = width / 2 - x0;
+  const strip = (w, h, d, x, z) => new BoxGeometry(w, h, d).translate(x, (y0 + y1) / 2, z);
+  const zFace = depth / 2 + gap + tapeT / 2;
+  const tape = mergeLoose([
+    strip(len, y1 - y0, tapeT, x0 + len / 2, zFace),
+    strip(len, y1 - y0, tapeT, x0 + len / 2, -zFace),
+    strip(tapeT, y1 - y0, depth + 2 * (gap + tapeT), width / 2 + gap + tapeT / 2, 0),
+  ]);
 
-  // Bisel: cada cara se encoge hacia su centro; las aristas se vuelven tiras y los vértices,
-  // pentágonos.
-  const inset = rf.map((f) => f.v.map((vi) => rv[vi].clone().lerp(f.centroid, bevel)));
-  const pos = [];
-  const uvs = [];
-  const nor = [];
-  const BLANK = [0.9, 0.1]; // fila vacía del atlas
-  const tri = (a, b, c, n, ua, ub, uc) => {
-    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-    for (let i = 0; i < 3; i++) nor.push(n.x, n.y, n.z);
-    uvs.push(...ua, ...ub, ...uc);
-  };
-  const flatNormal = (a, b, c) => new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a)).normalize();
-
-  rf.forEach((f, fi) => {
-    const [a, b, c] = inset[fi];
-    const n = f.normal;
-    // "arriba" del número: hacia el vértice más alto de la cara (se lee derecho al colgar)
-    const hi = [a, b, c].reduce((m, p) => (p.y > m.y ? p : m), a);
-    const up = hi.clone().sub(f.centroid).normalize();
-    const right = new Vector3().crossVectors(up, n).normalize();
-    const rho = a.distanceTo(f.centroid);
-    const half = rho * 0.78;
-    const cell = numbers[fi] - 1;
-    const col = cell % 5;
-    const row = Math.floor(cell / 5);
-    const toUv = (p) => {
-      const d = p.clone().sub(f.centroid);
-      const x = d.dot(right) / (2 * half) + 0.5;
-      const y = d.dot(up) / (2 * half) + 0.5;
-      return [(col + x) / 5, 1 - (row + 1) / 5 + y / 5];
-    };
-    tri(a, b, c, n, toUv(a), toUv(b), toUv(c));
-  });
-  // tiras de las aristas
-  const edgeDone = new Set();
-  rf.forEach((f, fi) => {
-    for (let e = 0; e < 3; e++) {
-      const va = f.v[e];
-      const vb = f.v[(e + 1) % 3];
-      const key = va < vb ? `${va}-${vb}` : `${vb}-${va}`;
-      if (edgeDone.has(key)) continue;
-      edgeDone.add(key);
-      const gi = rf.findIndex((g, j) => j !== fi && g.v.includes(va) && g.v.includes(vb));
-      const g = rf[gi];
-      const fa = inset[fi][e];
-      const fb = inset[fi][(e + 1) % 3];
-      const ga = inset[gi][g.v.indexOf(va)];
-      const gb = inset[gi][g.v.indexOf(vb)];
-      const n = flatNormal(fa, ga, fb);
-      const out = fa.clone().add(fb).normalize();
-      if (n.dot(out) < 0) {
-        tri(fa, fb, ga, flatNormal(fa, fb, ga), BLANK, BLANK, BLANK);
-        tri(fb, gb, ga, flatNormal(fb, gb, ga), BLANK, BLANK, BLANK);
-      } else {
-        tri(fa, ga, fb, n, BLANK, BLANK, BLANK);
-        tri(fb, ga, gb, flatNormal(fb, ga, gb), BLANK, BLANK, BLANK);
-      }
-    }
-  });
-  // pentágonos de los vértices
-  rv.forEach((v, vi) => {
-    const ring = [];
-    rf.forEach((f, fi) => {
-      const k2 = f.v.indexOf(vi);
-      if (k2 >= 0) ring.push(inset[fi][k2]);
-    });
-    const c = ring.reduce((s, p) => s.add(p), new Vector3()).divideScalar(ring.length);
-    const n = v.clone().normalize();
-    const t1 = new Vector3().subVectors(ring[0], c).normalize();
-    const t2 = new Vector3().crossVectors(n, t1);
-    ring.sort((p, q) => {
-      const ap = Math.atan2(p.clone().sub(c).dot(t2), p.clone().sub(c).dot(t1));
-      const aq = Math.atan2(q.clone().sub(c).dot(t2), q.clone().sub(c).dot(t1));
-      return ap - aq;
-    });
-    for (let i = 0; i < ring.length; i++) tri(c, ring[i], ring[(i + 1) % ring.length], n, BLANK, BLANK, BLANK);
-  });
-
-  const g = new BufferGeometry();
-  const arr = new Float32Array(pos);
-  // escala al radio pedido (el bisel recorta los vértices)
-  let maxR = 0;
-  for (let i = 0; i < arr.length; i += 3) maxR = Math.max(maxR, Math.hypot(arr[i], arr[i + 1], arr[i + 2]));
-  const s = circumradius / maxR;
-  for (let i = 0; i < arr.length; i++) arr[i] *= s;
-  g.setAttribute("position", new BufferAttribute(arr, 3));
-  g.setAttribute("normal", new BufferAttribute(new Float32Array(nor), 3));
-  g.setAttribute("uv", new BufferAttribute(new Float32Array(uvs), 2));
-  return { geometry: g, numbers, topY: circumradius };
+  return { shell, ribs, data, stack, hub, tape, discCenter, R };
 }
 
 /**

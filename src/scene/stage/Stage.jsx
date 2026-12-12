@@ -7,6 +7,7 @@ import { CameraFraming } from "./CameraFraming.jsx";
 import { ContactShadow } from "./ContactShadow.jsx";
 import { StageContext, createStage } from "./context.js";
 import { Lights } from "./Lights.jsx";
+import { Particles } from "./Particles.jsx";
 import { StudioEnvironment } from "./StudioEnvironment.jsx";
 import { ToneMapping } from "./ToneMapping.jsx";
 
@@ -18,6 +19,7 @@ export function Stage({ children }) {
       <ToneMapping />
       <CameraFraming framing={stage.framing} />
       <Background />
+      <Particles />
       <StudioEnvironment />
       <Lights />
       <ContactShadow />

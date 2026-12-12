@@ -80,12 +80,17 @@ export function createConsoleActions({ screen, rig, colorway, sfx }) {
     display: cycleBrightness,
   };
 
+  /** Botones que siguen siendo del sistema con un juego abierto (el resto, ver src/game/doom.js). */
+  const PLAYING_ACTIONS = new Set(["volUp", "volDown", "sound", "display"]);
+
   return {
     onAction(action) {
       sfx.unlock();
-      // Jugando, los botones son del juego (Psp.jsx los reenvía a DOOM); solo HOME sale.
+      // Jugando, los botones de juego son de DOOM (Psp.jsx los reenvía); HOME sale y los de sistema
+      // (volumen, sonido, brillo) siguen funcionando, con su aviso sobre el juego.
       if (app().game) {
         if (action === "home") app().closeGame();
+        else if (PLAYING_ACTIONS.has(action)) BUTTONS[action]();
         return;
       }
       BUTTONS[action]?.();

@@ -1,6 +1,7 @@
 // Llavero de charms colgado del agujero de la correa del PSP, con física de Rapier: se balancea,
 // choca y se enreda con el movimiento real de la consola (entrada, flotación, paralaje y giros).
 // Se monta dentro de <Psp>, que pide Rapier a la vez que el modelo.
+import { useThree } from "@react-three/fiber";
 import { use, useEffect, useState } from "react";
 import * as THREE from "three/webgpu";
 import { resource } from "../../utils/resource.js";
@@ -26,11 +27,11 @@ function readPose(pivot, out) {
   return out;
 }
 
-function createCharms(RAPIER, psp, pivot) {
+function createCharms(RAPIER, psp, pivot, scene) {
   const pose = readPose(pivot, { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3() });
   const collider = consoleCollider(psp.root, ringCenter(), COLLIDER_RADIUS);
   const physics = new CharmPhysics(RAPIER, { collider, pose });
-  const materials = createCharmMaterials();
+  const materials = createCharmMaterials(scene.environment);
   const group = new THREE.Group();
   group.name = "Charms";
   const objects = physics.items.map(({ part }) => {
@@ -49,6 +50,7 @@ function createCharms(RAPIER, psp, pivot) {
     group,
     physics,
     update(dt) {
+      materials.update(scene.environment);
       physics.step(dt, readPose(pivot, pose));
       sync();
     },
@@ -67,6 +69,7 @@ function createCharms(RAPIER, psp, pivot) {
  */
 export function Charms({ psp, rig }) {
   const RAPIER = use(loadRapier());
+  const scene = useThree((s) => s.scene);
   // Se crea en el efecto (no en el estado) para que cada montaje tenga su propio mundo: al recargar
   // en caliente React desmonta y vuelve a montar, y un mundo ya liberado no se puede reutilizar.
   const [charms, setCharms] = useState(null);
@@ -74,14 +77,14 @@ export function Charms({ psp, rig }) {
   useTick((dt) => charms?.update(dt), FRAME.charms);
 
   useEffect(() => {
-    const created = createCharms(RAPIER, psp, rig.pivot);
+    const created = createCharms(RAPIER, psp, rig.pivot, scene);
     setCharms(created);
     if (import.meta.env.DEV) window.__pspCharms = created;
     return () => {
       created.dispose();
       if (import.meta.env.DEV && window.__pspCharms === created) delete window.__pspCharms;
     };
-  }, [RAPIER, psp, rig]);
+  }, [RAPIER, psp, rig, scene]);
 
   return charms && <primitive object={charms.group} />;
 }
