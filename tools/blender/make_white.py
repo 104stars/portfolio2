@@ -10,14 +10,13 @@ atlas de color del cuerpo y exporta el modelo completo con ese color. Después
 tools/optimize-model.mjs toma de aquí solo la textura nueva, porque la geometría es idéntica.
 
 Cómo se repinta el atlas (PSP_Body, compartido por la carcasa y todos los botones):
-  - Pintura negra -> blanco cerámico. Conserva la variación del original, invertida: lo que en
+  - Pintura negra -> blanco cerámico (también el marco alrededor del LCD). Conserva la variación del original, invertida: lo que en
     negro era un poco más claro (las teclas) queda un poco más gris, como en el PSP blanco real.
   - Serigrafías claras (SONY, POWER/HOLD, símbolos, HOME/START, el logo PSP del UMD...) -> gris
     medio. El disco del UMD (negro en el original) queda blanco con el logo en gris, como en el
     PSP blanco real.
   - Se dejan como estaban:
       * lo metálico (canal B del mapa metal/rugosidad: el anillo plateado del UMD),
-      * el marco negro alrededor del LCD (en el PSP blanco la ventana de la pantalla es negra),
       * lo saturado (pilotos de color y la captura de pantalla que no usa la carcasa).
 """
 
@@ -37,9 +36,6 @@ OUT_DIR = os.path.dirname(OUT)
 WHITE = np.array([0.895, 0.9, 0.89], np.float32)
 PRINT_GRAY = np.array([0.56, 0.565, 0.575], np.float32)
 PAINT_LUMA = 0.1  # luma de la pintura negra en el atlas original
-# Ventana negra alrededor del LCD: margen sobre el área activa (fracción de su ancho/alto).
-WINDOW_MARGIN = (0.04, 0.065)
-WINDOW_RADIUS = 0.035  # radio de las esquinas, fracción del ancho del área activa
 
 
 def log(*a):
@@ -110,87 +106,6 @@ if mr_node:
     np.maximum(keep, metal, out=keep)
     log(f"metal: {int((metal > 0.5).sum())} texeles")
     del metal
-
-# --------------------------------------------------------------------------------------
-# Marco negro del LCD: texeles del cuerpo que caen en la ventana alrededor del área activa
-# --------------------------------------------------------------------------------------
-sv = np.array([(screen.matrix_world @ v.co)[:] for v in screen.data.vertices])
-dw = sv[:, 0].max() - sv[:, 0].min()
-dh = sv[:, 2].max() - sv[:, 2].min()
-cx3 = (sv[:, 0].max() + sv[:, 0].min()) / 2
-cz3 = (sv[:, 2].max() + sv[:, 2].min()) / 2
-front_y = sv[:, 1].min()  # el frente mira a -Y
-hx = dw / 2 + WINDOW_MARGIN[0] * dw
-hz = dh / 2 + WINDOW_MARGIN[1] * dh
-rad = WINDOW_RADIUS * dw
-
-
-def window_sdf(x, z):
-    qx = np.abs(x - cx3) - (hx - rad)
-    qz = np.abs(z - cz3) - (hz - rad)
-    outside = np.hypot(np.maximum(qx, 0), np.maximum(qz, 0))
-    return outside + np.minimum(np.maximum(qx, qz), 0) - rad
-
-
-me = body.data
-me.calc_loop_triangles()
-n_tri = len(me.loop_triangles)
-tri_v = np.empty(n_tri * 3, np.int32)
-tri_l = np.empty(n_tri * 3, np.int32)
-tri_n = np.empty(n_tri * 3, np.float32)
-me.loop_triangles.foreach_get("vertices", tri_v)
-me.loop_triangles.foreach_get("loops", tri_l)
-me.loop_triangles.foreach_get("normal", tri_n)
-co = np.empty(len(me.vertices) * 3, np.float32)
-me.vertices.foreach_get("co", co)
-M = np.array(body.matrix_world)
-co = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
-uvs = np.empty(len(me.loops) * 2, np.float32)
-me.uv_layers.active.data.foreach_get("uv", uvs)
-uvs = uvs.reshape(-1, 2)
-tri_v, tri_l = tri_v.reshape(-1, 3), tri_l.reshape(-1, 3)
-normals = tri_n.reshape(-1, 3) @ np.linalg.inv(M[:3, :3])
-normals /= np.linalg.norm(normals, axis=1, keepdims=True) + 1e-9
-cent = co[tri_v].mean(axis=1)
-cand = np.nonzero(
-    (normals[:, 1] < -0.5)
-    & (np.abs(cent[:, 1] - front_y) < 0.06)
-    & (np.abs(cent[:, 0] - cx3) < hx + 0.06)
-    & (np.abs(cent[:, 2] - cz3) < hz + 0.06)
-)[0]
-
-window = np.zeros((H, W), np.float32)
-for t in cand:
-    P = co[tri_v[t]]
-    U = uvs[tri_l[t]]
-    px = U[:, 0] * W - 0.5
-    py = U[:, 1] * H - 0.5
-    d = (py[1] - py[2]) * (px[0] - px[2]) + (px[2] - px[1]) * (py[0] - py[2])
-    if abs(d) < 1e-9:
-        continue
-    x0, x1 = max(int(px.min()) - 2, 0), min(int(px.max()) + 3, W)
-    y0, y1 = max(int(py.min()) - 2, 0), min(int(py.max()) + 3, H)
-    if x0 >= x1 or y0 >= y1:
-        continue
-    gx, gy = np.meshgrid(np.arange(x0, x1, dtype=np.float32), np.arange(y0, y1, dtype=np.float32))
-    b0 = ((py[1] - py[2]) * (gx - px[2]) + (px[2] - px[1]) * (gy - py[2])) / d
-    b1 = ((py[2] - py[0]) * (gx - px[2]) + (px[0] - px[2]) * (gy - py[2])) / d
-    b2 = 1 - b0 - b1
-    eps = 1.5 / math.sqrt(abs(d))  # ~1.5 texeles de margen para que no queden costuras
-    inside = (b0 > -eps) & (b1 > -eps) & (b2 > -eps)
-    if not inside.any():
-        continue
-    X = b0 * P[0, 0] + b1 * P[1, 0] + b2 * P[2, 0]
-    Z = b0 * P[0, 2] + b1 * P[1, 2] + b2 * P[2, 2]
-    area3 = np.linalg.norm(np.cross(P[1] - P[0], P[2] - P[0])) / 2
-    texel = math.sqrt(area3 / (abs(d) / 2))  # tamaño de un texel en el mundo (antialias del borde)
-    alpha = np.clip(0.5 - window_sdf(X, Z) / max(texel, 1e-6), 0, 1)
-    sub = window[y0:y1, x0:x1]
-    np.maximum(sub, np.where(inside, alpha, 0), out=sub)
-
-log(f"marco del LCD: {len(cand)} triángulos, {int((window > 0.5).sum())} texeles")
-np.maximum(keep, window, out=keep)
-del window
 
 # --------------------------------------------------------------------------------------
 # Repintar
