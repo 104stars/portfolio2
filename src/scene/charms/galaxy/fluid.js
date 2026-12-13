@@ -16,15 +16,15 @@ import * as THREE from "three/webgpu";
 import { mm } from "../geometry.js";
 
 const LIQUID = {
-  /** Lado de la celda de la rejilla (unidades). */
-  cell: mm(0.3),
+  /** Lado de la celda de la rejilla (unidades): ~700 celdas de líquido. */
+  cell: mm(0.4),
   /**
    * Viscosidad cinemática (unidades²/s). El líquido se pone a girar con la carcasa en ~0,4 s en
    * el centro (h² / (π² ν), con h el grosor) y antes en las puntas, más finas.
    */
   viscosity: 1.5e-4,
-  /** Iteraciones de presión por fotograma (parten de la presión del anterior). */
-  pressureIterations: 16,
+  /** Iteraciones de presión por paso (parten de la presión del anterior). */
+  pressureIterations: 12,
   sor: 1.7,
   /** Tope de 2·ω·dt en Coriolis (explícito): estable con giros bruscos. */
   maxCoriolis: 0.5,
@@ -38,10 +38,10 @@ const LIQUID = {
  * respecto a él; por encima, se desplazan hacia donde las lleva su inercia a `mobility` (s) por
  * cada unidad/s² que pase del umbral, ±`spread` según la partícula: una sacudida las revuelve en
  * vez de moverlas en bloque. Balancearse con calma no llega; sacudir sí. (Gravedad: 14,7.)
- * Como mucho `maxStep` (unidades) por fotograma: un choque (aceleración de un solo paso) no las
- * lanza fuera.
+ * Como mucho `maxStep` (unidades) por paso (a 30 Hz, index.js): un choque (aceleración de un
+ * solo paso) no las lanza fuera.
  */
-const YIELD = { threshold: 25, mobility: 0.006, spread: 0.6, maxStep: mm(0.15) };
+const YIELD = { threshold: 25, mobility: 0.006, spread: 0.6, maxStep: mm(0.3) };
 
 /**
  * Corrientes de convección lentas: un campo de velocidad sin divergencia (curl de un potencial
@@ -359,7 +359,7 @@ class Fluid {
  * @param {object} field campo del hueco interior, con `distance` (field.js)
  * @param {{ p: THREE.Vector3 }[]} tracers partículas de control: se mueven en su sitio
  * @returns {(dt: number, body: object, gravity: {x: number, y: number, z: number}) => void}
- *   paso de un fotograma, con el cuerpo de Rapier del charm y la gravedad de su mundo
+ *   un paso de `dt` (hasta 1/15 s), con el cuerpo de Rapier del charm y la gravedad de su mundo
  */
 export function tracerFlow(field, tracers) {
   const fluid = new Fluid(field, LIQUID.cell, LIQUID.viscosity);
@@ -387,28 +387,35 @@ export function tracerFlow(field, tracers) {
   const N = tracers.length;
   const mobility = Float64Array.from(tracers, () => YIELD.mobility * (1 + (Math.random() * 2 - 1) * YIELD.spread));
 
-  // modos del potencial de las corrientes: por componente, [kx, ky, kz, fase, ω, amplitud]
-  const modes = [0, 1, 2].map(() =>
-    Array.from({ length: DRIFT.modes }, () => {
-      const k = new THREE.Vector3().randomDirection().multiplyScalar((2 * Math.PI) / (DRIFT.scale * (0.7 + Math.random() * 0.6)));
-      return [k.x, k.y, k.z, Math.random() * 6.28, 0.15 + Math.random() * 0.25, DRIFT.speed / k.length() / Math.sqrt(DRIFT.modes)];
-    }),
-  );
+  // modos del potencial de las corrientes, en un array plano: por componente del potencial (3) y
+  // modo, [kx, ky, kz, fase, ω, amplitud]
+  const M = DRIFT.modes;
+  const modes = new Float64Array(3 * M * 6);
+  const kv = new THREE.Vector3();
+  for (let m = 0; m < 3 * M; m++) {
+    kv.randomDirection().multiplyScalar((2 * Math.PI) / (DRIFT.scale * (0.7 + Math.random() * 0.6)));
+    modes.set([kv.x, kv.y, kv.z, Math.random() * 6.28, 0.15 + Math.random() * 0.25, DRIFT.speed / kv.length() / Math.sqrt(M)], m * 6);
+  }
   let clock = 0;
   /** Velocidad de las corrientes en p (curl del potencial). */
   const drift = (p, out) => {
-    let ax = 0, ay = 0, az = 0, bx = 0, by = 0, bz = 0, cx = 0, cy = 0, cz = 0;
-    for (let c = 0; c < 3; c++) {
-      for (const [kx, ky, kz, ph, w, amp] of modes[c]) {
-        const g = amp * Math.cos(kx * p.x + ky * p.y + kz * p.z + ph + w * clock);
-        if (c === 0) (ax += g * kx), (ay += g * ky), (az += g * kz);
-        else if (c === 1) (bx += g * kx), (by += g * ky), (bz += g * kz);
-        else (cx += g * kx), (cy += g * ky), (cz += g * kz);
-      }
+    // gradiente de cada componente del potencial: g[3c .. 3c+2]
+    const g = gradA.fill(0);
+    for (let m = 0; m < 3 * M; m++) {
+      const o = m * 6;
+      const kx = modes[o];
+      const ky = modes[o + 1];
+      const kz = modes[o + 2];
+      const s = modes[o + 5] * Math.cos(kx * p.x + ky * p.y + kz * p.z + modes[o + 3] + modes[o + 4] * clock);
+      const c = 3 * ((m / M) | 0);
+      g[c] += s * kx;
+      g[c + 1] += s * ky;
+      g[c + 2] += s * kz;
     }
     // curl A = (∂Az/∂y - ∂Ay/∂z, ∂Ax/∂z - ∂Az/∂x, ∂Ay/∂x - ∂Ax/∂y)
-    return out.set(cy - bz, az - cx, (bx - ay) * DRIFT.depth);
+    return out.set(g[7] - g[5], g[2] - g[6], (g[3] - g[1]) * DRIFT.depth);
   };
+  const gradA = new Float64Array(9);
 
   /** Gradiente (x, y) de una función del plano, por diferencias centradas. */
   const eps = LIQUID.cell * 0.5;
@@ -504,7 +511,7 @@ export function tracerFlow(field, tracers) {
 
   return (dt, body, gravity) => {
     if (!(dt > 0)) return;
-    dt = Math.min(dt, 1 / 30);
+    dt = Math.min(dt, 1 / 15);
     G.set(gravity.x, gravity.y, gravity.z);
     const rot = body.rotation();
     qInv.set(rot.x, rot.y, rot.z, rot.w).invert();

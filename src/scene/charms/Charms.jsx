@@ -87,15 +87,21 @@ export function Charms({ psp, rig }) {
 
   useTick((dt) => charms?.update(dt), FRAME.charms);
 
+  // Se añade a la escena aquí mismo y no con <primitive> en el render siguiente: este efecto va
+  // antes que el de SceneWarmup (Psp va antes en el árbol), que así compila sus shaders y dibuja
+  // un fotograma con el llavero bajo la pantalla de carga. Con <primitive> llegaba un render tarde
+  // y la estrella de galaxia (preparación + shaders) se compilaba justo al quitar la pantalla.
   useEffect(() => {
     const created = createCharms(RAPIER, psp, rig.pivot, scene);
+    scene.add(created.group);
     setCharms(created);
     if (import.meta.env.DEV) window.__pspCharms = created;
     return () => {
+      scene.remove(created.group);
       created.dispose();
       if (import.meta.env.DEV && window.__pspCharms === created) delete window.__pspCharms;
     };
   }, [RAPIER, psp, rig, scene]);
 
-  return charms && <primitive object={charms.group} />;
+  return null;
 }

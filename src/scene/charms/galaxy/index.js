@@ -17,8 +17,10 @@ import { mm } from "../geometry.js";
  *   fotograma con su cuerpo de Rapier y la gravedad del mundo de los charms
  */
 export function createGalaxyFill(params) {
-  const field = starHeightField(params);
-  const volume = orionVolume(field);
+  // 128²: el shader lo filtra; más resolución solo alarga la carga
+  const field = starHeightField(params, 128);
+  const orion = orionVolume(field);
+  const volume = orion.node;
   // Resina pulida. No escribe profundidad (va con las transparentes) para que las estrellas de
   // dentro, que se dibujan después sumando luz, no queden tapadas por su propia cara.
   const material = new THREE.MeshPhysicalNodeMaterial({
@@ -39,16 +41,25 @@ export function createGalaxyFill(params) {
   const tracers = scatterInside(cavity, STARDUST.tracers, mm(0.2)).map((p) => ({ p }));
   const stars = createStardust(cavity, tracers);
   const flow = tracerFlow(cavity, tracers);
+  let acc = 0;
+  let phase = 0;
   return {
     material,
     object: stars.object,
+    // A 30 Hz y repartido: un fotograma mueve el líquido y las partículas (con el tiempo de los
+    // dos) y el siguiente recoloca las estrellas. Lo de dentro se mueve décimas de mm por segundo:
+    // no se nota, y ningún fotograma carga con todo (la estrella sigue al llavero en cada uno).
     update(dt, body, gravity) {
-      flow(dt, body, gravity);
-      stars.update();
+      acc += dt;
+      if ((phase ^= 1)) {
+        flow(acc, body, gravity);
+        acc = 0;
+      } else stars.update();
     },
     dispose() {
       material.dispose();
       field.texture.dispose();
+      orion.dispose();
       cavity.texture.dispose();
       stars.dispose();
     },

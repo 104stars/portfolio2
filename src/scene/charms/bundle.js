@@ -59,6 +59,10 @@ export function ringCenter() {
  * estudio está más abajo (ContactShadow.jsx) y el zoom hacia fuera lo encuadra entero (rig.js).
  */
 export const CHAIN_LINKS = 9;
+
+/** Interruptor para pruebas: con `false` la estrella puffy no se crea (ni se pinta ni se simula). */
+export const SHOW_PUFFY_STAR = true;
+
 export const DANGLES = [
   { charm: "cdCase", loop: 1, side: -1 },
   { charm: "d6", loop: 1, side: 1 },
@@ -68,4 +72,4 @@ export const DANGLES = [
   { charm: "sparkle", loop: 7, side: -1 },
   { charm: "heart", loop: 7, side: 1 },
   { charm: "earth", loop: 9, side: -1 },
-];
+].filter((d) => SHOW_PUFFY_STAR || d.charm !== "puffyStar");

@@ -108,5 +108,5 @@ export function cavityField(params) {
     tipRadius: Math.max(params.tipRadius - wall, mm(0.3)),
     notchRadius: params.notchRadius + wall,
   };
-  return starHeightField(inner, 192, { distance: true });
+  return starHeightField(inner, 128, { distance: true });
 }
