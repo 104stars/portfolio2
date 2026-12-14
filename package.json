@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Portafolio de Alejandro Lasso dentro de una PSP 3D (Three.js WebGPU + TSL)",
+  "description": "Portafolio dentro de una PSP 3D (Three.js WebGPU + TSL)",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
